@@ -1,0 +1,17 @@
+{
+  "name": "videoq",
+  "version": "1.3.0",
+  "private": true,
+  "description": "videoQ — a self-hosted YouTube growth toolkit (vidIQ-style analytics, keyword research, audits and AI studio) with no API keys required.",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "check": "node scripts/smoke-test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

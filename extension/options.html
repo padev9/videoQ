@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>videoQ — Extension settings</title>
+    <style>
+      :root { --bg:#0a0b10; --panel:#14161f; --soft:#191c27; --line:#232735; --text:#eef1f7; --muted:#8f97ad; --dim:#626a80; --accent:#ff2d55; --good:#2ee6a8; --bad:#ff5470; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; background: radial-gradient(900px 500px at 80% -10%, #1b1120 0%, transparent 60%), var(--bg); color: var(--text); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+      .wrap { max-width: 760px; margin: 0 auto; padding: 44px 22px 60px; }
+      header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+      .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
+      .logo b { color: var(--accent); }
+      .sub { color: var(--muted); margin: 0 0 26px; font-size: 13.5px; }
+      .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+      h2 { margin: 0 0 4px; font-size: 15px; }
+      .hint { color: var(--dim); font-size: 12px; margin: 0 0 16px; }
+      label.field { display: block; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); font-weight: 600; margin-bottom: 5px; }
+      input[type="text"], input[type="url"], select { width: 100%; background: var(--soft); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; color: var(--text); font: inherit; outline: none; }
+      input:focus, select:focus { border-color: rgba(255,45,85,.55); }
+      .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+      .row > div { flex: 1; min-width: 180px; }
+      .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+      .toggle:last-of-type { border-bottom: 0; }
+      .toggle span { font-size: 13.5px; }
+      .toggle em { display: block; font-style: normal; color: var(--dim); font-size: 11.5px; margin-top: 2px; }
+      input[type="checkbox"] { appearance: none; width: 40px; height: 22px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background .15s; flex: none; }
+      input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+      input[type="checkbox"]:checked { background: var(--accent); }
+      input[type="checkbox"]:checked::after { transform: translateX(18px); }
+      button { background: var(--accent); border: 0; color: #fff; border-radius: 9px; height: 38px; padding: 0 16px; font: 600 13px inherit; cursor: pointer; }
+      button.ghost { background: var(--soft); border: 1px solid var(--line); color: var(--muted); font-weight: 500; }
+      button:hover { filter: brightness(1.06); }
+      .status { font-size: 12px; color: var(--muted); margin-top: 12px; }
+      .status.ok { color: var(--good); }
+      .status.bad { color: var(--bad); }
+      a { color: var(--accent); }
+      code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--muted); }
+      .foot { color: var(--dim); font-size: 11.5px; margin-top: 24px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <span class="logo">video<b>Q</b></span>
+        <span style="color:var(--dim);font-size:12px">extension settings</span>
+      </header>
+      <p class="sub">Every number comes from your local videoQ server. Nothing is sent anywhere else.</p>
+
+      <section class="card">
+        <h2>Server</h2>
+        <p class="hint">Run <code>npm start</code> in the videoQ folder. If port 4321 was taken, videoQ prints the port it used — put that here.</p>
+        <div class="row">
+          <div>
+            <label class="field" for="base">Server URL</label>
+            <input id="base" type="url" placeholder="http://localhost:4321" />
+          </div>
+          <div style="flex:0 0 150px">
+            <label class="field" for="region">Region</label>
+            <select id="region">
+              <option>US</option><option>GB</option><option>CA</option><option>AU</option><option>IN</option>
+              <option>DE</option><option>FR</option><option>ES</option><option>BR</option><option>MX</option>
+              <option>JP</option><option>KR</option><option>NG</option><option>ZA</option><option>AE</option><option>TR</option>
+            </select>
+          </div>
+          <div style="flex:0 0 auto"><button class="ghost" id="test">Test</button></div>
+        </div>
+        <div class="status" id="status">Not tested yet.</div>
+      </section>
+
+      <section class="card">
+        <h2>Where the overlay appears</h2>
+        <p class="hint">Turn off anything that feels noisy. Changes apply as you browse.</p>
+
+        <div class="toggle"><span>Watch page panel<em>SEO score, VPH, outlier, engagement, tags and best day</em></span><input type="checkbox" id="showWatch" /></div>
+        <div class="toggle"><span>Search results<em>Opportunity chip for the query and strength badges on each result</em></span><input type="checkbox" id="showSearch" /></div>
+        <div class="toggle"><span>Hover stats on video cards<em>Views/hour and age when you hover a thumbnail anywhere on YouTube</em></span><input type="checkbox" id="showBrowse" /></div>
+        <div class="toggle"><span>Channel audit card<em>Floating 0–100 audit on channel pages</em></span><input type="checkbox" id="showChannel" /></div>
+        <div class="toggle"><span>Thumbnail comparison<em>Hover a thumbnail to see it at 480px, the way a phone shows it</em></span><input type="checkbox" id="showThumbCompare" /></div>
+        <div class="toggle"><span>Studio upload optimizer<em>Live optimize score while you fill the upload form</em></span><input type="checkbox" id="showStudio" /></div>
+      </section>
+
+      <button id="save">Save settings</button>
+      <button class="ghost" id="open">Open dashboard</button>
+      <div class="status" id="saved"></div>
+
+      <p class="foot">videoQ is local-first and unaffiliated with YouTube or vidIQ. Scores are videoQ heuristics, not official YouTube metrics.</p>
+    </div>
+    <script src="options.js"></script>
+  </body>
+</html>

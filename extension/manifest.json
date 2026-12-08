@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "videoQ — growth overlay for YouTube",
+  "version": "1.2.0",
+  "description": "VPH, outliers, SEO score, keyword research and an upload optimizer on YouTube and YouTube Studio. Powered by your local videoQ server.",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "videoQ",
+    "default_popup": "popup.html"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://www.youtube.com/*"],
+      "exclude_matches": ["*://www.youtube.com/subscribe_embed*"],
+      "js": ["content.js"],
+      "css": ["overlay.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://studio.youtube.com/*"],
+      "js": ["studio.js"],
+      "css": ["overlay.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

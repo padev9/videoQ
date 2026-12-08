@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>videoQ — YouTube growth toolkit</title>
+    <meta name="description" content="videoQ: self-hosted YouTube analytics, keyword research, audits and AI studio. No API keys required." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff2d55'/%3E%3Cpath d='M24 19l20 13-20 13z' fill='white'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <a class="brand" href="#/dashboard">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#ff2d55"/><path d="M24 19l20 13-20 13z" fill="#fff"/></svg>
+          </span>
+          <span class="brand-text">video<strong>Q</strong><small>growth toolkit</small></span>
+        </a>
+
+        <nav class="nav" aria-label="Sections">
+          <a href="#/dashboard" data-nav="dashboard"><span class="nav-ico">◧</span>Dashboard</a>
+          <a href="#/mychannel" data-nav="mychannel"><span class="nav-ico">◈</span>My Channel</a>
+          <a href="#/keyword" data-nav="keyword"><span class="nav-ico">⌕</span>Keyword Research</a>
+          <a href="#/video" data-nav="video"><span class="nav-ico">▶</span>Video Analyzer</a>
+          <a href="#/channel" data-nav="channel"><span class="nav-ico">◉</span>Channel Audit</a>
+          <a href="#/competitors" data-nav="competitors"><span class="nav-ico">⇄</span>Competitors</a>
+          <a href="#/ai" data-nav="ai"><span class="nav-ico">✦</span>AI Studio</a>
+          <a href="#/discover" data-nav="discover"><span class="nav-ico">✧</span>Discover</a>
+          <a href="#/trending" data-nav="trending"><span class="nav-ico">↗</span>Trending</a>
+          <a href="#/settings" data-nav="settings"><span class="nav-ico">⚙</span>Settings</a>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="status" id="serverStatus"><span class="dot"></span>connecting…</div>
+          <p>Data straight from YouTube's public web API. No API key required.</p>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <button class="icon-btn only-mobile" id="menuBtn" aria-label="Menu">☰</button>
+          <form class="omni" id="omniForm" autocomplete="off">
+            <span class="omni-ico">⌕</span>
+            <input id="omniInput" type="search" placeholder="Search a keyword, channel URL, @handle, or video link…" aria-label="Search" />
+            <select id="omniMode" class="omni-mode" aria-label="Search mode">
+              <option value="auto">Auto</option>
+              <option value="keyword">Keyword</option>
+              <option value="channel">Channel</option>
+              <option value="video">Video</option>
+            </select>
+          </form>
+          <a class="btn ghost" href="#/settings" id="engineBadge" title="AI engine">heuristic engine</a>
+        </header>
+
+        <div id="view" class="view" role="main"></div>
+
+        <footer class="footer">
+          <span>videoQ · local-first · scores are videoQ heuristics, not YouTube official metrics</span>
+          <span id="footerMeta"></span>
+        </footer>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
