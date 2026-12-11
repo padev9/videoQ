@@ -10,7 +10,7 @@ youtube.com website uses (the "Innertube" web API), so it works the moment you s
 ```
 start-videoQ.bat  →  Windows: double-click to start the server and open the dashboard
 npm start          →  http://localhost:4321
-npm run check      →  live integration test (25 checks)
+npm run check      →  live integration test (36 checks)
 ```
 
 On Windows just double-click **`start-videoQ.bat`**: it checks for Node 20+, reuses a copy that is
@@ -27,6 +27,11 @@ Requires Node.js 20+ (built and tested on Node 24). Zero dependencies.
 | --- | --- |
 | **Dashboard** | Your channel card (latest upload scorecard), watchlist overview, recent keyword research, best-performing uploads from tracked channels |
 | **My Channels** | A roster of every channel you own — not just one. Per-channel audit, uploads/week, median views, growth vs first snapshot, latest-upload scorecard, your own best upload day, keyword gaps. Switch between them without reconnecting anything, and **drag the chips to set the order** (saved server-side, not in the browser) |
+| **Playbook** | What already earns views on **your** channel: which title shapes, formats, durations and recurring themes beat your own median — ranked by lift |
+| **Studio Import** | Your real impressions, CTR and average percentage viewed, parsed from the CSV YouTube Studio already exports — no OAuth, no Cloud project, no quota. Splits every video into packaging-vs-retention verdicts against your own medians |
+| **A/B Tests** | Plans title/thumbnail tests that YouTube can actually resolve — flags options too similar to produce a winner — then records the launch and the verdict. Test & Compare has no API, so this is the record Studio cannot keep |
+| **Insights** | Four reads after you publish: comment mining (repeated phrases, questions, requests), your description and chapter lines as title material, a velocity watch that samples views per visit, and whether long uploads that followed a Short travelled further |
+| **Growth Radar** | Current platform tactics with an official source and a checked month, matched against your channel's public numbers. Shows the measured gaps (no Shorts, below Hype's floor, no Studio CSV) and lets your own model turn them into a three-action week — or reads a page you paste |
 | **Discover** | Rising topics, outlier videos and breakout channels for any niche — the three things vidIQ's Research tab is actually built from, with no channel connected |
 | **Keyword Research** | Demand / difficulty / opportunity scores, related keyword ladder, live top-10 SERP, bulk compare (6 keywords) |
 | **Video Analyzer** | Views/hour, engagement + like rate, outlier multiple vs channel median, title/description/tag scoring with fixes |
@@ -113,6 +118,96 @@ YouTube's official metrics. Use them to rank relative opportunities.
 get more meaningful the longer you keep the server on.
 
 ---
+
+## Playbook — what already works on your channel
+
+`#/playbook` (`GET /api/playbook?channelId=…`) reads the last 50 public uploads of a channel you
+own and reports which **packaging choices** sit above that channel's own median views: Shorts vs
+long-form, title length band, a number / question hook / year / brackets / ALL-CAPS word, duration
+bands, repeated title themes, and the publish weekday that has actually performed.
+
+Rows are ranked by **lift** — that group's median views divided by the channel median. A pattern is
+only listed once **3 uploads** fit it, because a single hit is luck. It is descriptive, not a
+forecast: it says what has worked here, not what will work next. Every row links to the upload that
+proved it.
+
+## A/B tests — the half Studio cannot do for you
+
+YouTube's Test & Compare shows 2–3 titles, thumbnails or pairs and picks a winner on **watch time**,
+not clicks. It runs in Studio on a computer, needs advanced features on a channel, and only works on
+public long-form videos — and it has **no API**: nothing can start a test or read its result.
+
+So videoQ does the two parts that are actually hard:
+
+- **Design.** Word-overlap between options is checked before you launch. YouTube says options that
+  are too similar make a test run its full two weeks and still end without a winner, so the planner
+  says which pair is too alike and why, and flags titles over 100 characters.
+- **Remember.** Each test is stored with its options, launch date and verdict, so `Which thumbnail
+  style wins?` becomes something you can answer from your own history instead of a feeling.
+
+You still paste the options into Studio and paste the verdict back. That is the price of a
+feature with no endpoint.
+
+## Insights — what public data can still tell you
+
+Four tabs on one page, because they are all the same question asked from different sides: *what
+should the next upload be?*
+
+| Tab | What it reads | What it answers |
+| --- | --- | --- |
+| **Comments** | Public comments on your recent uploads | Which phrases, questions and requests keep repeating. A phrase needs two **different** comments before it is listed — one person repeating a word is not demand |
+| **Script** | Your description and chapter titles (captions when YouTube serves them) | Which lines you already wrote would make a title or a hook. Timestamped chapters score best |
+| **Velocity** | Views sampled each time you open the page | Whether a fresh upload is accelerating, steady or cooling against your own baseline. One sample is reported as one sample, never as a trend |
+| **Shorts** | Shorts and long uploads, paired by publish date | Whether long uploads that followed a Short within 3 days have a higher median than the ones that did not |
+
+Two limits worth stating plainly:
+
+- **Captions are gated.** Since 2024 YouTube serves signed caption tracks only with a proof-of-origin
+  token, so a caption fetch usually comes back empty. The Script tab therefore reads your description,
+  which always works, and switches to captions only if they genuinely arrive.
+- **The Shorts funnel is not public.** Which viewers came from the Shorts feed to a long video only
+  exists in Analytics. The Shorts tab measures timing instead, and calls it a correlation in your own
+  data rather than a traffic source.
+
+## Growth Radar — what YouTube offers vs what you use
+
+YouTube retires its own tools faster than most guides notice: the Inspiration tab was deprecated in August 2026 and replaced by Ask Studio, and Dynamic Thumbnails began rolling out in December 2026. videoQ keeps a short list of features that still move views, and every entry carries the official link plus the month it was checked, so a stale card is visible rather than silent.
+
+Three parts, only one of them a model:
+
+1. **Gap scan** — deterministic, no LLM. It compares the tactic library against your channel's public numbers and shows the evidence: `0 of the last 24 public uploads are Shorts`, `Median 30 views on the last 24 uploads`, `No Studio CSV in the workspace`. Same channel, same gaps, every run.
+2. **This week's plan** — one call to the model configured in Settings. It receives only the gaps above and is told never to invent a metric; if the model is offline, you get the gaps' own actions instead, labelled as such.
+3. **Read a page** — paste a link to an article or help page. The server fetches that one page, strips it to text and asks the model for the tactics it actually states. It does not browse on its own, does not follow links, refuses local and private addresses, and caps the read at 12,000 characters.
+
+The radar never promises a feature is available to you — eligibility is printed on the card, and the link is the authority. A gap disappearing between scans is the only proof that any of it worked.
+
+## Studio Import — your real numbers, without OAuth
+
+Impressions, click-through rate and average percentage viewed are what actually explain a view
+count, and none of them are public. videoQ stays keyless, so it cannot read them — but YouTube does
+hand them to the channel owner, in Studio's own export, and that file is free.
+
+1. YouTube Studio → **Analytics → Advanced mode** → **Content** tab → 28 or 90 days
+2. **Export → CSV**
+3. videoQ → **Studio Import** → drop the file, or paste its contents
+
+The CSV is parsed on your machine and kept in `data/store.json`; nothing is uploaded. Column names
+move between reports and UI languages, so headers are matched by name rather than by position — and
+whatever the file does not contain is listed on the page instead of being guessed at.
+
+What it tells you is the one thing public data cannot: **packaging versus content**. Every video is
+split at your own channel medians for CTR and average percentage viewed, which lands it in one of
+four buckets:
+
+| Bucket | What it means | What to do |
+| --- | --- | --- |
+| **Working** | Above median on both | Repeat this thumbnail and this structure |
+| **Thumbnail over-promises** | The click arrives, retention does not | Fix the first 30 seconds, or promise less |
+| **Under-packaged** | Viewers who click stay, almost nobody clicks | New thumbnail and title — the cheapest win you have |
+| **Rebuild or drop** | Below median on both | Rework the idea or stop making this kind of video |
+
+It needs at least 4 videos carrying both numbers before it splits anything: below that the "median"
+is one row, and every verdict would be a coin flip wearing a diagnosis.
 
 ## AI Studio
 

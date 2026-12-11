@@ -125,6 +125,12 @@ export function analyzeTitle(title, keyword) {
   const lower = value.toLowerCase();
   const words = value.split(/\s+/).filter(Boolean);
   const kw = String(keyword || '').toLowerCase().trim();
+  // The keyword is derived from the title with punctuation stripped, so the
+  // containment test has to ignore punctuation too — otherwise a title like
+  // "Quran Memorization • Al Baqarah" reports its own words as missing.
+  const squash = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const searchTitle = squash(value);
+  const searchKw = squash(keyword);
   const issues = [];
   const wins = [];
 
@@ -136,10 +142,10 @@ export function analyzeTitle(title, keyword) {
   if (value.length >= 40 && value.length <= 70) wins.push('Length is in the sweet spot (40–70 characters).');
 
   if (kw) {
-    if (!lower.includes(kw)) issues.push(`Exact keyword "${keyword}" is missing from the title.`);
+    if (!searchKw || !searchTitle.includes(searchKw)) issues.push(`Exact keyword "${keyword}" is missing from the title.`);
     else {
       wins.push('Exact keyword is in the title.');
-      if (lower.indexOf(kw) < 20) wins.push('Keyword is front-loaded.');
+      if (searchTitle.indexOf(searchKw) < 20) wins.push('Keyword is front-loaded.');
       else issues.push('Move the keyword closer to the start of the title.');
     }
   }
@@ -161,7 +167,7 @@ export function analyzeTitle(title, keyword) {
 
   let score = 100;
   score -= Math.min(25, issues.length * 8);
-  if (kw && lower.includes(kw)) score += 5;
+  if (kw && searchKw && searchTitle.includes(searchKw)) score += 5;
   if (hasNumber) score += 3;
   if (powerWords.length) score += 4;
   score = clamp(score, 0, 100);
@@ -172,8 +178,8 @@ export function analyzeTitle(title, keyword) {
     score,
     issues,
     wins,
-    keywordInTitle: kw ? lower.includes(kw) : null,
-    keywordPosition: kw && lower.includes(kw) ? lower.indexOf(kw) : null,
+    keywordInTitle: kw ? Boolean(searchKw && searchTitle.includes(searchKw)) : null,
+    keywordPosition: kw && searchKw && searchTitle.includes(searchKw) ? searchTitle.indexOf(searchKw) : null,
     hasNumber,
     powerWords,
   };
@@ -183,12 +189,21 @@ export function analyzeDescription(description, keyword) {
   const value = String(description || '');
   const lower = value.toLowerCase();
   const kw = String(keyword || '').toLowerCase().trim();
-  const hashtags = value.match(/#[\w\u00c0-\u024f]+/g) || [];
-  const links = value.match(/https?:\/\/[^\s]+/g) || [];
+  // Unicode-aware: \w is ASCII-only, so “#قرآن” or “#तिलावत” used to be read as
+  // “no hashtags” while the description clearly had them.
+  const hashtags = value.match(/#[\p{L}\p{N}_]+/gu) || [];
+  // Accept links without a protocol too (youtube.com/…, www.…, youtu.be/…).
+  const links = value.match(/(?:https?:\/\/|www\.)[^\s]+|\b[\w-]+\.(?:com|net|org|io|co|tv|me|ly|be|app|link)\b\S*/gi) || [];
   const timestamps = value.match(/\b\d{1,2}:\d{2}\b/g) || [];
   const first150 = value.slice(0, 150);
   const issues = [];
   const wins = [];
+  // Same normalisation as the title check: punctuation between words must not
+  // make a present keyword look absent.
+  const squash = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const flatDesc = squash(value);
+  const flatKw = squash(keyword);
+  const kwCount = flatKw && flatDesc.includes(flatKw) ? flatDesc.split(flatKw).length - 1 : 0;
 
   if (value.length < 200) issues.push('Description is under 200 characters — add context for search.');
   else wins.push(`Description has ${value.length} characters of context.`);
@@ -199,11 +214,10 @@ export function analyzeDescription(description, keyword) {
   else wins.push(`Uses ${hashtags.length} hashtag(s).`);
   if (!links.length) issues.push('No links — add a CTA link (site, playlist, newsletter).');
   if (kw) {
-    const density = lower.includes(kw) ? (lower.split(kw).length - 1) : 0;
-    if (!density) issues.push(`Keyword "${keyword}" does not appear in the description.`);
-    else if (density < 2) issues.push('Mention the keyword 2–3 times naturally (including the first 150 characters).');
-    else wins.push(`Keyword appears ${density}\u00d7 in the description.`);
-    if (first150.toLowerCase().includes(kw)) wins.push('Keyword is in the first 150 characters.');
+    if (!kwCount) issues.push(`Keyword "${keyword}" does not appear in the description.`);
+    else if (kwCount < 2) issues.push('Mention the keyword 2–3 times naturally (including the first 150 characters).');
+    else wins.push(`Keyword appears ${kwCount}\u00d7 in the description.`);
+    if (flatKw && squash(first150).includes(flatKw)) wins.push('Keyword is in the first 150 characters.');
   }
 
   const score = clamp(
@@ -212,7 +226,7 @@ export function analyzeDescription(description, keyword) {
       (!timestamps.length ? 15 : 0) -
       (!hashtags.length ? 10 : 0) -
       (!links.length ? 10 : 0) -
-      (kw && !lower.includes(kw) ? 20 : 0),
+      (kw && !kwCount ? 20 : 0),
     0,
     100,
   );
@@ -241,7 +255,7 @@ export function analyzeTags(tags, keyword) {
   else wins.push(`${list.length} tags set.`);
   if (totalChars > 480) issues.push('Tags are close to the 500-character limit.');
   if (kw && list.some((t) => t.toLowerCase() === kw)) wins.push('Exact keyword is used as a tag.');
-  else if (kw) issues.push('Add the exact keyword as the first tag.');
+  else if (kw) issues.push(`Add the exact keyword "${keyword}" as the first tag.`);
   const duplicates = list.filter((t, i) => list.findIndex((x) => x.toLowerCase() === t.toLowerCase()) !== i);
   if (duplicates.length) issues.push(`Duplicate tags: ${duplicates.slice(0, 3).join(', ')}.`);
 
@@ -569,7 +583,15 @@ export function packagingScore({ title = '', description = '', tags = [], keywor
     grade: seo >= 85 ? 'A' : seo >= 70 ? 'B' : seo >= 55 ? 'C' : seo >= 40 ? 'D' : 'F',
     keyword,
     title: { score: titleReport.score, chars: titleReport.length, issues: titleReport.issues, wins: titleReport.wins },
-    description: { score: descriptionReport.score, chars: descriptionReport.length, chapters: descriptionReport.chapterCount, issues: descriptionReport.issues, wins: descriptionReport.wins },
+    description: {
+      score: descriptionReport.score,
+      chars: descriptionReport.length,
+      chapters: descriptionReport.chapterCount,
+      hashtags: descriptionReport.hashtags.length,
+      links: descriptionReport.links.length,
+      issues: descriptionReport.issues,
+      wins: descriptionReport.wins,
+    },
     tags: { score: tagsReport.score, count: tagsReport.count, chars: tagsReport.totalChars, issues: tagsReport.issues, wins: tagsReport.wins },
     suggestions,
     wins,
@@ -716,5 +738,185 @@ export function risingSignal(results = [], { window = 7 } = {}) {
     capped,
     sample: dated.length,
     window,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* playbook — which patterns already earn views on this channel        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Descriptive, not predictive: this reads a channel's own public uploads and
+ * asks which *packaging* choices sit above its median. It deliberately does not
+ * claim a video will get N views — with 20–50 uploads and overlapping features
+ * that would be a lie dressed as a forecast.
+ */
+const THEME_STOP = new Set(
+  ('a an the and or but if then than that this these those is are was were be been being do does did doing have has had ' +
+    'having i you he she it we they me him her us them my your his its our their of in on at to for with from by as about ' +
+    'into over after before under above so very just really can could should would will not no yes all any some more most ' +
+    'much many few how what when where who which why new vs ft feat official video videos part full best top').split(/\s+/),
+);
+
+function titleWords(title) {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    // Two-letter tokens matter in this niche: "AI", "3D", "VR", "4K" are the
+    // topic, and dropping them left "AI tools" titles with no theme at all.
+    .filter((word) => word.length >= 2 && !THEME_STOP.has(word) && !/^\d+$/.test(word));
+}
+
+function minutesOf(seconds) {
+  return seconds ? seconds / 60 : null;
+}
+
+export function playbook(videos = []) {
+  const items = videos.filter((v) => v && typeof v.views === 'number' && v.views > 0);
+  const overallMedian = median(items.map((v) => v.views));
+
+  const empty = {
+    sample: items.length,
+    medianViews: overallMedian,
+    medianViewsText: formatCount(overallMedian),
+    traits: [],
+    doMore: [],
+    avoid: [],
+    themes: [],
+    weekday: [],
+    best: null,
+    shortsShare: null,
+    note: 'Not enough public uploads on this channel to measure patterns yet.',
+  };
+  if (!items.length || !overallMedian) return empty;
+
+  const traits = [];
+  const add = (id, category, label, list) => {
+    const set = list.filter((v) => v.views > 0);
+    if (!set.length) return;
+    const med = median(set.map((v) => v.views));
+    if (!med) return;
+    traits.push({
+      id,
+      category,
+      label,
+      count: set.length,
+      medianViews: med,
+      medianViewsText: formatCount(med),
+      lift: round(med / overallMedian, 2),
+      examples: [...set]
+        .sort((a, b) => b.views - a.views)
+        .slice(0, 2)
+        .map((v) => ({ id: v.id, title: v.title, views: v.views, viewsText: formatCount(v.views) })),
+    });
+  };
+
+  const isShort = (v) => Boolean(v.isShort || (v.durationSeconds && v.durationSeconds <= 60));
+  const duration = (v) => minutesOf(v.durationSeconds);
+  const hasNumbers = (v) => /\d/.test(String(v.title || ''));
+  const isQuestion = (v) => /\?\s*$/.test(String(v.title || '')) || /^(how|why|what|can|should|is|are|does|did|when|where|who)\b/i.test(String(v.title || ''));
+  const hasYear = (v) => /\b20\d{2}\b/.test(String(v.title || ''));
+  const hasBrackets = (v) => /[\[(]/.test(String(v.title || ''));
+  const hasCaps = (v) => /\b[A-Z]{4,}\b/.test(String(v.title || ''));
+
+  add('short', 'Format', 'Shorts (≤60s)', items.filter((v) => isShort(v)));
+  add('long', 'Format', 'Long-form', items.filter((v) => !isShort(v)));
+
+  add('title-short', 'Title', 'Title under 40 characters', items.filter((v) => String(v.title || '').length < 40));
+  add('title-mid', 'Title', 'Title 40–70 characters', items.filter((v) => {
+    const len = String(v.title || '').length;
+    return len >= 40 && len <= 70;
+  }));
+  add('title-long', 'Title', 'Title over 70 characters', items.filter((v) => String(v.title || '').length > 70));
+
+  add('number', 'Title', 'Has a number', items.filter(hasNumbers));
+  add('no-number', 'Title', 'No number', items.filter((v) => !hasNumbers(v)));
+  add('question', 'Title', 'Question or “how/why” hook', items.filter(isQuestion));
+  add('statement', 'Title', 'Statement title', items.filter((v) => !isQuestion(v)));
+  add('year', 'Title', 'Includes a year', items.filter(hasYear));
+  add('brackets', 'Title', 'Has [brackets] or (parentheses)', items.filter(hasBrackets));
+  add('caps', 'Title', 'Has an ALL-CAPS word', items.filter(hasCaps));
+
+  add('dur-short', 'Length', 'Under 1 minute', items.filter((v) => duration(v) != null && duration(v) < 1));
+  add('dur-1-4', 'Length', '1–4 minutes', items.filter((v) => duration(v) >= 1 && duration(v) < 4));
+  add('dur-4-10', 'Length', '4–10 minutes', items.filter((v) => duration(v) >= 4 && duration(v) < 10));
+  add('dur-10-20', 'Length', '10–20 minutes', items.filter((v) => duration(v) >= 10 && duration(v) < 20));
+  add('dur-20', 'Length', '20 minutes and up', items.filter((v) => duration(v) >= 20));
+
+  // Topic themes: repeated word pairs in titles. A pair needs to appear in at
+  // least three uploads before it is called a theme — two is a coincidence.
+  const themeMap = new Map();
+  for (const video of items) {
+    const words = titleWords(video.title);
+    const seen = new Set();
+    for (let i = 0; i < words.length - 1; i += 1) {
+      const key = `${words[i]} ${words[i + 1]}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!themeMap.has(key)) themeMap.set(key, []);
+      themeMap.get(key).push(video);
+    }
+  }
+  const rankedThemes = [...themeMap.entries()]
+    .filter(([, list]) => list.length >= 3)
+    .map(([theme, list]) => {
+      const med = median(list.map((v) => v.views));
+      const top = [...list].sort((a, b) => b.views - a.views)[0];
+      return {
+        theme,
+        words: theme.split(' '),
+        count: list.length,
+        medianViews: med,
+        medianViewsText: formatCount(med),
+        lift: med ? round(med / overallMedian, 2) : null,
+        top: { id: top.id, title: top.title, views: top.views, viewsText: formatCount(top.views) },
+      };
+    })
+    .sort((a, b) => (b.lift ?? 0) - (a.lift ?? 0));
+
+  // Overlapping pairs prove the same thing: "saad al", "al ghamdi" and "baqarah
+  // saad" all point at one upload. Two themes whose best example is the same
+  // video are one insight, so keep only the stronger lift.
+  const kept = [];
+  for (const theme of rankedThemes) {
+    if (!kept.some((k) => k.top.id === theme.top.id)) kept.push(theme);
+  }
+  const themes = kept.slice(0, 8).map(({ words, ...rest }) => rest);
+
+  const weekday = bestDayByPerformance(items).days.filter((d) => d.uploads > 0);
+  const best = [...items].sort((a, b) => b.views - a.views)[0];
+
+  // Three uploads is the floor for naming a pattern: below that the "lift" is
+  // one video's luck, and a creator who reorganises around it gets burned.
+  const strong = traits.filter((t) => t.count >= 3 && t.lift != null);
+  const doMore = strong.filter((t) => t.lift >= 1.25).sort((a, b) => b.lift - a.lift).slice(0, 5);
+  const avoid = strong.filter((t) => t.lift <= 0.8).sort((a, b) => a.lift - b.lift).slice(0, 4);
+
+  return {
+    sample: items.length,
+    medianViews: overallMedian,
+    medianViewsText: formatCount(overallMedian),
+    // True when every upload shares the same packaging (e.g. a series of 20-min
+    // long-form videos in one title band): then only the subject can explain a
+    // difference, and the UI should say so instead of showing an empty card.
+    uniform: strong.every((t) => t.count >= items.length),
+    traits: strong.sort((a, b) => (b.lift ?? 0) - (a.lift ?? 0)),
+    doMore,
+    avoid,
+    themes,
+    weekday,
+    best: best
+      ? {
+          id: best.id,
+          title: best.title,
+          views: best.views,
+          viewsText: formatCount(best.views),
+          multiple: round(best.views / overallMedian, 2),
+          publishedAt: best.publishedAt || null,
+        }
+      : null,
+    shortsShare: round((items.filter(isShort).length / items.length) * 100),
+    note: 'Measured from this channel\u2019s public uploads. Each pattern needs at least 3 uploads before it is listed; treat a small sample as a hint, not a rule.',
   };
 }

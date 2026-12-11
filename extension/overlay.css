@@ -150,6 +150,24 @@
   padding: 8px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6); pointer-events: none;
 }
 .videoq-preview img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 7px; background: #191c27; }
+/* Hover previews stay click-through; a pinned one (from "Compare thumbnail") must accept clicks so it can be closed and copied. */
+.videoq-preview.pinned { pointer-events: auto; }
+.videoq-preview-x {
+  position: absolute; top: 12px; right: 12px; z-index: 2; width: 26px; height: 26px; padding: 0;
+  display: grid; place-items: center; border-radius: 8px; cursor: pointer;
+  border: 1px solid #2a2f3f; background: rgba(20, 22, 31, 0.86); color: #eef1f7;
+  font: 700 12px/1 "Segoe UI", system-ui, sans-serif;
+}
+.videoq-preview-x:hover { background: #2a2f3f; }
+.videoq-preview-actions { display: flex; gap: 8px; margin-top: 8px; }
+.videoq-preview-actions button,
+.videoq-preview-actions a {
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif; padding: 6px 10px; border-radius: 7px;
+  border: 1px solid #2a2f3f; background: #1d2130; color: #eef1f7; cursor: pointer; text-decoration: none;
+}
+.videoq-preview-actions button:hover,
+.videoq-preview-actions a:hover { background: #262b3b; }
+.videoq-preview-actions button:disabled { opacity: 0.75; cursor: default; }
 .videoq-preview-title { color: #eef1f7; font-size: 12px; font-weight: 600; margin-top: 7px; line-height: 1.35; }
 .videoq-preview-note { color: #99a1b6; font-size: 10.5px; margin-top: 3px; }
 

@@ -54,7 +54,11 @@
 
   /* ---------------- form reading ---------------- */
 
-  const readText = (node) => (node ? (node.innerText || node.textContent || '').trim() : '');
+  const readText = (node) => {
+    if (!node) return '';
+    if (typeof node.value === 'string' && node.value.trim()) return node.value.trim(); // textarea/input
+    return (node.innerText || node.textContent || '').trim();
+  };
 
   function findField(matchers) {
     for (const selector of matchers) {
@@ -74,61 +78,98 @@
   }
 
   function findDescription() {
-    return findField([
+    const direct = findField([
+      'ytcp-video-description #textbox',
+      'ytcp-video-description [contenteditable="true"]',
       'ytcp-social-suggestions-textbox #textbox',
       'ytcp-social-suggestions-textbox [contenteditable="true"]',
       '#textbox[aria-label*="description" i]',
+      '#textbox[aria-label*="describe" i]',
       'div[contenteditable="true"][aria-label*="description" i]',
+    ]);
+    if (readText(direct).length > 130) return direct;
+
+    // Studio changes its editor markup often, and a wrong match silently reads
+    // an empty box. Fall back to the biggest free-text field in the form: the
+    // description is always the longest one.
+    const candidates = [
+      ...document.querySelectorAll(
+        'ytcp-video-metadata-editor [contenteditable="true"], ytcp-uploads-dialog [contenteditable="true"], #textbox[contenteditable="true"]',
+      ),
+    ].filter((node) => node !== findTitle() && readText(node).length > 130);
+    candidates.sort((a, b) => readText(b).length - readText(a).length);
+    return candidates[0] || direct;
+  }
+
+  function tagScope() {
+    return findField([
+      'ytcp-free-text-chip-bar',
+      'ytcp-chip-bar',
+      '#tags-container',
+      'ytcp-form-input-container[form-input-name="tags"]',
     ]);
   }
 
+  function showMoreButton() {
+    return [...document.querySelectorAll('ytcp-button, button, tp-yt-paper-button')].find(
+      (b) => /^\s*show more\s*$/i.test(readText(b)),
+    );
+  }
+
+  /** Tags come back as an array: Studio stores them as chips, not one string. */
   function findTags() {
+    const scope = tagScope();
+    if (scope) {
+      const chips = [...scope.querySelectorAll('ytcp-chip')];
+      const texts = (chips.length
+        ? chips.map((c) => readText(c.querySelector('.chip-text') || c.querySelector('.text') || c))
+        : [...scope.querySelectorAll('.chip-text')].map(readText)
+      )
+        .map((t) => t.replace(/[\u00d7\u2715\u2716]+$/g, '').trim())
+        .filter((t) => t && t.length < 60 && !t.includes('\n'));
+      if (texts.length) return [...new Set(texts)];
+    }
+
+    // Fallback for older layouts that use a plain text box.
     const direct = findField([
       '#textbox[aria-label*="tag" i]',
       'div[contenteditable="true"][aria-label*="tag" i]',
+      'input[aria-label*="tag" i]',
     ]);
-    if (direct) return direct;
-
-    // Tags live inside a form container whose label says "Tags".
-    const labels = [...document.querySelectorAll('ytcp-form-input-container, ytcp-video-metadata-editor-sidepanel div, label')];
-    for (const label of labels) {
-      if (/^\s*tags\s*$/i.test(readText(label)) || /tags \(optional\)/i.test(readText(label))) {
-        const scope = label.closest('ytcp-form-input-container') || label.parentElement?.parentElement;
-        const box = scope?.querySelector('#textbox, [contenteditable="true"], textarea');
-        if (box) return box;
-      }
-    }
-    return null;
+    const text = readText(direct);
+    return text ? text.split(/[,\n]/).map((t) => t.trim()).filter(Boolean) : [];
   }
 
   function readForm() {
     const titleEl = findTitle();
     const descriptionEl = findDescription();
-    const tagsEl = findTags();
-    const tagsRaw = tagsEl ? readText(tagsEl) : '';
+    const tagsList = findTags();
     return {
       titleEl,
       descriptionEl,
-      tagsEl,
+      tagsEl: tagScope(),
       title: readText(titleEl),
       description: readText(descriptionEl),
-      tags: tagsRaw,
-      tagsList: tagsRaw.split(/[,\n]/).map((t) => t.trim()).filter(Boolean),
+      tags: tagsList.join(', '),
+      tagsList,
     };
   }
 
+  /**
+   * Keyword the panel scores against. It has to be a phrase that can actually
+   * appear in the title, so the words are only trimmed from the ends — never
+   * from the middle. Dropping a short word like "al" used to turn
+   * "Memorize Surah Al Baqarah" into "memorize surah baqarah", which then
+   * failed its own "keyword in title" check.
+   */
   function deriveKeyword(title) {
     const stop = new Set(['the', 'and', 'for', 'with', 'how', 'to', 'my', 'your', 'a', 'an', 'of', 'in', 'on', 'is', 'it', 'this', 'that', 'you', 'i', 'we', 'best', 'new']);
-    return title
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length > 2 && !stop.has(w))
-      // Three words keeps the phrase contiguous often enough to be a usable
-      // keyword ("ai video editing"), where four tends to invent a phrase
-      // nobody would ever search.
-      .slice(0, 3)
-      .join(' ');
+    const head = String(title || '').split(/[|:—–(#]/)[0].trim();
+    const tokens = head.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+    while (tokens.length && stop.has(tokens[0])) tokens.shift();
+    const phrase = tokens.slice(0, 4);
+    while (phrase.length && stop.has(phrase[phrase.length - 1])) phrase.pop();
+    return phrase.join(' ');
   }
 
   /* ---------------- panel ---------------- */
@@ -169,7 +210,12 @@
         <div>
           <strong>Optimize score · ${data.grade}</strong>
           <em>Title ${data.title.score} · Description ${data.description.score} · Tags ${data.tags.score}</em>
-          <em>${form.title.length}/100 title chars · ${data.tags.count} tags</em>
+          <em>${form.title.length}/100 title chars · tags read: ${form.tagsList.length}</em>
+          <em>desc read: ${data.description.chars} chars · ${data.description.hashtags ?? 0} # · ${data.description.links ?? 0} links</em>
+          <em>keyword checked: <b>${keyword || '— (no title yet)'}</b> · derived from the title</em>
+          ${!form.tagsList.length && showMoreButton()
+            ? '<em>tags field is collapsed in Studio — click "Show more" so they can be scored</em>'
+            : ''}
         </div>
       </div>
 
@@ -217,7 +263,10 @@
       ensurePanel().querySelector('[data-role="status"]').textContent = 'add a title to score';
       return;
     }
-    const payload = `${form.title}|${form.description.length}|${form.tagsList.join(',')}`;
+    // Fingerprint the whole text: comparing only the description's length
+    // meant an edit that kept the character count (rewording, replacing a
+    // sentence) never triggered a rescore.
+    const payload = `${form.title}|${form.description}|${form.tagsList.join(',')}`;
     if (payload === lastPayload) return;
     lastPayload = payload;
 
@@ -231,6 +280,7 @@
       },
     });
     if (!reply.ok) {
+      lastPayload = ''; // let the next tick retry the same text
       ensurePanel().querySelector('[data-role="status"]').textContent = reply.error;
       return;
     }

@@ -22,6 +22,7 @@ import {
   median,
   outlierMultiple,
   packagingScore,
+  playbook,
   postingPattern,
   risingSignal,
   round,
@@ -30,6 +31,10 @@ import {
   formatCount,
 } from './metrics.js';
 import * as ai from './ai.js';
+import { analyzeStudio, parseStudioCsv } from './studio.js';
+import { normalisePlan, reviewPlan } from './experiments.js';
+import { descriptionLines, mineComments, packagingLines, shortsLift, velocityReport } from './insights.js';
+import * as radar from './radar.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -349,8 +354,11 @@ route('GET', '/api/search/channels', async ({ url }) => {
 
 route('GET', '/api/video', async ({ url }) => {
   const input = url.searchParams.get('id') || url.searchParams.get('url') || '';
+  // ?fresh=1 skips the cached read for the video itself: creators check this
+  // panel seconds after editing a title or description.
+  const refresh = url.searchParams.get('fresh') === '1' || url.searchParams.get('refresh') === '1';
   const o = opts(url);
-  const video = await yt.getVideo(input, o);
+  const video = await yt.getVideo(input, { ...o, refresh });
   let siblings = [];
   if (video.channel.id) {
     try {
@@ -380,7 +388,10 @@ route('GET', '/api/video', async ({ url }) => {
 });
 
 route('GET', '/api/video/lite', async ({ url }) =>
-  yt.getVideoLite(url.searchParams.get('id') || url.searchParams.get('url') || '', opts(url)),
+  yt.getVideoLite(url.searchParams.get('id') || url.searchParams.get('url') || '', {
+    ...opts(url),
+    refresh: url.searchParams.get('fresh') === '1' || url.searchParams.get('refresh') === '1',
+  }),
 );
 
 route('POST', '/api/score', async ({ body }) =>
@@ -712,6 +723,263 @@ route('GET', '/api/discover', async ({ url }) =>
     ...opts(url),
   }),
 );
+
+/* -------- playbook: what already works on this channel -------- */
+
+/**
+ * Reads your own channel's public uploads and ranks the packaging choices that
+ * sit above its median. No new data source — it is the same fetch the My Channel
+ * view makes, just analysed across the whole recent catalogue instead of the
+ * latest upload.
+ */
+route('GET', '/api/playbook', async ({ url }) => {
+  const requested = url.searchParams.get('channelId') || '';
+  const entry = requested ? store.channel(requested) : store.myChannel;
+  if (!entry?.id) {
+    throw Object.assign(
+      new Error('Add one of your channels first — Playbook learns from its public uploads.'),
+      { status: 400 },
+    );
+  }
+  const o = opts(url);
+  const [channel, videos, shorts] = await Promise.all([
+    yt.getChannel(entry.id, o),
+    yt.getChannelVideos(entry.id, { ...o, limit: 50 }),
+    yt.getChannelVideos(entry.id, { ...o, limit: 20, tab: 'shorts' }).catch(() => []),
+  ]);
+  const shortIds = new Set(shorts.map((v) => v.id));
+  const decorated = decorateVideos(videos).map((v) => ({
+    ...v,
+    isShort: shortIds.has(v.id) || Boolean(v.isShort),
+  }));
+  return {
+    channel: {
+      id: channel.id,
+      title: channel.title,
+      handle: channel.handle,
+      avatar: channel.avatar,
+      subscribersText: channel.subscribersText || formatCount(channel.subscribers),
+    },
+    ...playbook(decorated),
+  };
+});
+
+/* ------------------------------------------------------------------ */
+/* studio export (private numbers, imported from the user's own file)  */
+/* ------------------------------------------------------------------ */
+
+route('GET', '/api/studio', async () => {
+  const saved = store.studioImport;
+  if (!saved?.rows?.length) return { imported: false };
+  return {
+    imported: true,
+    importedAt: saved.importedAt,
+    source: saved.source,
+    columns: saved.columns,
+    ...analyzeStudio(saved.rows),
+  };
+});
+
+route('POST', '/api/studio/import', async ({ body }) => {
+  const csv = typeof body.csv === 'string' ? body.csv : '';
+  if (!csv.trim()) {
+    throw Object.assign(new Error('Upload the CSV Studio gave you, or paste its contents.'), { status: 400 });
+  }
+  const parsed = parseStudioCsv(csv);
+  const saved = store.setStudioImport({
+    source: String(body.source || 'studio-export.csv').slice(0, 120),
+    rows: parsed.rows,
+    columns: parsed.columns,
+  });
+  return {
+    imported: true,
+    importedAt: saved.importedAt,
+    source: saved.source,
+    columns: saved.columns,
+    skippedRows: parsed.skipped,
+    ...analyzeStudio(saved.rows),
+  };
+});
+
+route('DELETE', '/api/studio', async () => ({ cleared: store.clearStudioImport() }));
+
+/* ------------------------------------------------------------------ */
+/* a/b tests (planned here, run by YouTube, recorded here)             */
+/* ------------------------------------------------------------------ */
+
+const EXPERIMENT_STATUS = new Set(['planned', 'running', 'done']);
+const EXPERIMENT_RESULT = new Set(['winner', 'same', 'inconclusive']);
+
+route('GET', '/api/experiments', async () => ({ experiments: store.listExperiments() }));
+
+route('POST', '/api/experiments', async ({ body }) => {
+  const plan = normalisePlan(body);
+  return { experiment: store.addExperiment(plan), review: reviewPlan(plan) };
+});
+
+route('PATCH', '/api/experiments/:id', async ({ params, body }) => {
+  const patch = {};
+  if (body.status != null) {
+    if (!EXPERIMENT_STATUS.has(body.status)) {
+      throw Object.assign(new Error('status must be planned, running or done'), { status: 400 });
+    }
+    patch.status = body.status;
+  }
+  if ('result' in body) {
+    if (body.result != null && !EXPERIMENT_RESULT.has(body.result)) {
+      throw Object.assign(new Error('result must be winner, same, inconclusive or null'), { status: 400 });
+    }
+    patch.result = body.result ?? null;
+  }
+  if ('winner' in body) {
+    const allowed = new Set((store.experiment(params.id)?.variants || []).map((variant) => variant.label));
+    if (body.winner != null && !allowed.has(body.winner)) {
+      throw Object.assign(new Error(`winner must be one of: ${[...allowed].join(', ') || 'none'}`), { status: 400 });
+    }
+    patch.winner = body.winner ?? null;
+  }
+  if (typeof body.notes === 'string') patch.notes = body.notes;
+
+  const experiment = store.updateExperiment(params.id, patch);
+  if (!experiment) throw Object.assign(new Error('No test with that id'), { status: 404 });
+  return { experiment };
+});
+
+route('DELETE', '/api/experiments/:id', async ({ params }) => ({ removed: store.removeExperiment(params.id) }));
+
+/* ------------------------------------------------------------------ */
+/* insights: comments, transcripts, velocity, shorts                   */
+/* ------------------------------------------------------------------ */
+
+/** The channel an insight is about: an explicit one, else the primary channel. */
+function channelFor(url) {
+  const requested = url.searchParams.get('channelId') || '';
+  const entry = requested ? store.channel(requested) : store.myChannel;
+  if (!entry?.id) {
+    throw Object.assign(
+      new Error('Add one of your channels first — these insights read your own uploads.'),
+      { status: 400 },
+    );
+  }
+  return entry;
+}
+
+route('GET', '/api/insights/comments', async ({ url }) => {
+  const entry = channelFor(url);
+  const o = opts(url);
+  const perVideo = Math.min(Math.max(Number(url.searchParams.get('perVideo')) || 20, 5), 50);
+  const videoCount = Math.min(Math.max(Number(url.searchParams.get('videos')) || 5, 1), 10);
+  const videos = (await yt.getChannelVideos(entry.id, { ...o, limit: videoCount })).filter(
+    (video) => video.comments !== 0,
+  );
+
+  // The transport limiter caps real concurrency, so firing these together is
+  // polite; doing them one by one would take six round trips of wall time.
+  const batches = await Promise.all(
+    videos.slice(0, videoCount).map(async (video) => {
+      try {
+        return { video, comments: await yt.getComments(video.id, { ...o, limit: perVideo }) };
+      } catch {
+        return { video, comments: [] };
+      }
+    }),
+  );
+
+  const collected = [];
+  const used = [];
+  for (const batch of batches) {
+    if (!batch.comments.length) continue;
+    used.push({
+      id: batch.video.id,
+      title: batch.video.title,
+      viewsText: formatCount(batch.video.views),
+      comments: batch.comments.length,
+    });
+    for (const comment of batch.comments) collected.push({ ...comment, videoId: batch.video.id });
+  }
+
+  return {
+    channel: { id: entry.id, title: entry.title || entry.id },
+    videos: used,
+    ...mineComments(collected),
+  };
+});
+
+route('GET', '/api/insights/script', async ({ url }) => {
+  const id = url.searchParams.get('id') || '';
+  if (!id) throw Object.assign(new Error('Pass a video id or URL as ?id='), { status: 400 });
+  const o = opts(url);
+
+  // Captions first, description second. Since 2024 YouTube serves signed
+  // caption tracks only alongside a proof-of-origin token, so an empty track is
+  // the normal outcome — the description is the fallback that always works, and
+  // chapter titles are usually the strongest lines in it.
+  const transcript = await yt.getTranscript(id, o);
+  const lite = await yt.getVideoLite(id, o).catch(() => null);
+  const full = await yt.getVideo(id, o).catch(() => null);
+  const fromCaptions = transcript.lines.length > 0;
+  const lines = fromCaptions ? transcript.lines : descriptionLines(full?.description || '');
+
+  return {
+    video: lite
+      ? { id: lite.id, title: lite.title, viewsText: formatCount(lite.views), ageHours: lite.ageHours, thumbnail: lite.thumbnail }
+      : { id },
+    source: fromCaptions ? 'captions' : 'description',
+    language: transcript.language,
+    auto: transcript.auto,
+    lineCount: lines.length,
+    packaging: packagingLines(lines),
+    note: fromCaptions
+      ? transcript.note
+      : 'Caption tracks are gated now, so videoQ read your description and chapter titles instead — the words you already wrote. Add chapters to a description and this gets much sharper.',
+  };
+});
+
+route('GET', '/api/insights/velocity', async ({ url }) => {
+  const entry = channelFor(url);
+  const o = opts(url);
+  const videos = await yt.getChannelVideos(entry.id, { ...o, limit: 20 });
+  // Every visit is a data point. Ten is enough: the newest uploads are the ones
+  // velocity is for, and older ones only supply the baseline.
+  for (const video of videos.slice(0, 10)) {
+    if (Number.isInteger(video.views)) store.recordVelocity(video.id, video.views);
+  }
+  return {
+    channel: { id: entry.id, title: entry.title || entry.id },
+    ...velocityReport(store.velocitySeries(), decorateVideos(videos)),
+  };
+});
+
+route('GET', '/api/insights/shorts', async ({ url }) => {
+  const entry = channelFor(url);
+  const o = opts(url);
+  const [longs, shorts] = await Promise.all([
+    yt.getChannelVideos(entry.id, { ...o, limit: 30 }),
+    yt.getChannelVideos(entry.id, { ...o, limit: 12, tab: 'shorts' }).catch(() => []),
+  ]);
+  // Shorts rows carry no publish date, and the pair has to be checked against
+  // the long uploads. One cheap player read per Short fills that gap.
+  const dated = await Promise.all(
+    shorts.map(async (short) => {
+      const lite = await yt.getVideoLite(short.id, o).catch(() => null);
+      return { ...short, publishedAt: lite?.publishedAt || null, views: lite?.views ?? short.views };
+    }),
+  );
+  return {
+    channel: { id: entry.id, title: entry.title || entry.id },
+    ...shortsLift({ shorts: dated, longs }, { windowDays: 3 }),
+  };
+});
+
+/* -------- growth radar (platform tactics vs this channel) -------- */
+
+const radarReport = async () => radar.report(await myChannelOverview(null), { hasStudio: Boolean(store.studioImport) });
+
+route('GET', '/api/radar', async () => radarReport());
+
+route('POST', '/api/radar/plan', async () => radar.plan(store.settings, await radarReport()));
+
+route('POST', '/api/radar/read', async ({ body }) => radar.readPage(store.settings, body?.url));
 
 /* -------- my channels (a roster, not a single channel) -------- */
 

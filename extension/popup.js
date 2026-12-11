@@ -129,7 +129,9 @@ async function renderPage() {
 
   if (/youtube\.com\/watch/.test(url)) {
     const id = new URL(url).searchParams.get('v');
-    const reply = await request(`/api/video?id=${encodeURIComponent(id)}`);
+    // The popup is opened on purpose, usually right after an edit — skip the
+    // cache so the title and description are the current ones.
+    const reply = await request(`/api/video?id=${encodeURIComponent(id)}&fresh=1`);
     if (!reply.ok) {
       body.innerHTML = `<div class="card muted">${esc(reply.error)}</div>`;
       return;

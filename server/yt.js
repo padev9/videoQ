@@ -74,6 +74,15 @@ function cacheSet(key, value, ttlSeconds) {
   if (ttlSeconds >= PERSIST_MIN_TTL) scheduleCacheSave();
 }
 
+/**
+ * Drops cached reads so the next call goes back to YouTube. Used when a
+ * caller explicitly asks for fresh metadata (a title or description that was
+ * just edited is still the old one in a 10-minute cache).
+ */
+function cacheDrop(...keys) {
+  for (const key of keys) cache.delete(key);
+}
+
 function scheduleCacheSave() {
   if (cacheSaveTimer) return;
   cacheSaveTimer = setTimeout(() => {
@@ -769,10 +778,11 @@ export function extractVideoId(input) {
   return null;
 }
 
-export async function getVideo(input, { region, language } = {}) {
+export async function getVideo(input, { region, language, refresh = false } = {}) {
   const id = extractVideoId(input);
   if (!id) throw new YouTubeError('That does not look like a YouTube video URL or ID', 400);
   const key = `video:${id}:${region || ''}`;
+  if (refresh) cacheDrop(key, `player:${id}:${region || ''}`, `lite:${id}`);
   const cached = cacheGet(key);
   if (cached) return cached;
 
@@ -851,10 +861,11 @@ export async function getVideo(input, { region, language } = {}) {
  * Cheap single-request video read (player only). Used by the extension for
  * hover badges, where a full analysis would mean two more round trips.
  */
-export async function getVideoLite(input, { region, language } = {}) {
+export async function getVideoLite(input, { region, language, refresh = false } = {}) {
   const id = extractVideoId(input);
   if (!id) throw new YouTubeError('That does not look like a YouTube video URL or ID', 400);
   const key = `lite:${id}`;
+  if (refresh) cacheDrop(key, `player:${id}:${region || ''}`);
   const cached = cacheGet(key);
   if (cached) return cached;
 
@@ -953,4 +964,168 @@ export function cacheStats() {
     inflight: inflight.size,
     persistedTo: 'data/cache.json',
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* comments + captions                                                 */
+/* ------------------------------------------------------------------ */
+
+/** The continuation token that opens the comment section of a watch page. */
+function commentSectionToken(root) {
+  let token = '';
+  walk(root, (node) => {
+    if (token || node.sectionIdentifier !== 'comment-item-section') return;
+    walk(node, (inner) => {
+      if (!token && inner.continuationCommand?.token) token = inner.continuationCommand.token;
+    });
+  });
+  return token;
+}
+
+/**
+ * The token for the *next page of top-level comments*. Reply threads carry their
+ * own tokens, and taking one of those would return somebody's replies dressed up
+ * as comments — hence the trigger check.
+ */
+function nextPageToken(root) {
+  let token = '';
+  walk(root, (node) => {
+    if (token) return;
+    const item = node.continuationItemRenderer;
+    if (item?.trigger === 'CONTINUATION_TRIGGER_ON_ITEM_SHOWN') {
+      token = item.continuationEndpoint?.continuationCommand?.token || '';
+    }
+  });
+  return token;
+}
+
+const numeric = (value) => (typeof value === 'number' ? value : parseCount(String(value ?? '')) ?? 0);
+
+function collectComments(root, into) {
+  walk(root, (node) => {
+    const payload = node.commentEntityPayload;
+    const props = payload?.properties;
+    const body = props?.content?.content;
+    if (!body) return;
+    const id = props.commentId || `${payload?.author?.displayName || ''}:${String(body).slice(0, 40)}`;
+    if (into.has(id)) return;
+    into.set(id, {
+      id,
+      text: String(body).trim(),
+      author: payload?.author?.displayName || '',
+      likes: numeric(props.toolbar?.likeCountNotliked ?? props.toolbar?.likeCountLiked),
+      replies: numeric(props.toolbar?.replyCount),
+      publishedText: props.publishedTime || '',
+    });
+  });
+}
+
+/**
+ * Public comments for one video, through the same `next` endpoint the watch page
+ * uses: the first response carries a token for the comment section, and paging
+ * means posting that token back. Three pages is plenty for mining — the point is
+ * the pattern in what people say, not a full archive.
+ */
+export async function getComments(input, { limit = 20, region, language, refresh = false } = {}) {
+  const id = extractVideoId(input);
+  if (!id) throw new YouTubeError('That does not look like a YouTube video URL or ID', 400);
+  const key = `comments:${id}:${limit}`;
+  if (refresh) cacheDrop(key);
+  const cached = cacheGet(key);
+  if (cached) return cached;
+
+  const first = await dedupe(`next:${id}:${region || ''}`, () =>
+    innertube('next', { videoId: id }, { region, language }),
+  );
+  let token = commentSectionToken(first);
+  const found = new Map();
+  let pages = 0;
+  while (token && found.size < limit && pages < 3) {
+    const data = await innertube('next', { continuation: token }, { region, language });
+    pages += 1;
+    collectComments(data, found);
+    token = nextPageToken(data);
+  }
+
+  const comments = [...found.values()].slice(0, limit);
+  cacheSet(key, comments, 900);
+  return comments;
+}
+
+/**
+ * Caption track for one video. `player` already lists the tracks; asking for one
+ * with `fmt=json3` returns clean timed segments instead of timed XML, so this
+ * needs no parser dependency.
+ */
+export async function getTranscript(input, { language, region } = {}) {
+  const id = extractVideoId(input);
+  if (!id) throw new YouTubeError('That does not look like a YouTube video URL or ID', 400);
+  const key = `transcript:${id}:${language || ''}`;
+  const cached = cacheGet(key);
+  if (cached) return cached;
+
+  const player = await dedupe(`player:${id}:${region || ''}`, () =>
+    innertube('player', { videoId: id, contentCheckOk: true, racyCheckOk: true }, { region, language }),
+  );
+  const tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+  const listed = tracks.map((track) => ({
+    languageCode: track.languageCode || '',
+    name: text(track.name) || track.languageCode || '',
+    auto: track.kind === 'asr',
+  }));
+
+  if (!tracks.length) {
+    const empty = {
+      id,
+      language: null,
+      auto: false,
+      tracks: [],
+      lines: [],
+      note: 'This video has no caption track, so there is no transcript to read. YouTube only exposes text the uploader added or its own speech recognition produced.',
+    };
+    cacheSet(key, empty, 600);
+    return empty;
+  }
+
+  const track =
+    tracks.find((item) => language && item.languageCode === language) ||
+    tracks.find((item) => item.kind !== 'asr') ||
+    tracks[0];
+  const url = new URL(track.baseUrl);
+  url.searchParams.set('fmt', 'json3');
+  const res = await limiter.run(() =>
+    fetch(url.toString(), {
+      headers: { 'User-Agent': UA, 'Accept-Language': `${language || 'en'}-${region || 'US'},en;q=0.9` },
+      signal: AbortSignal.timeout(20000),
+    }),
+  );
+  if (!res.ok) throw new YouTubeError(`YouTube would not serve that caption track (${res.status})`, 502);
+
+  let events = [];
+  try {
+    events = JSON.parse(await res.text()).events || [];
+  } catch {
+    /* a malformed payload means no lines, not a crash */
+  }
+  const lines = events
+    .filter((event) => Array.isArray(event.segs))
+    .map((event) => ({
+      at: Math.round((event.tStartMs || 0) / 1000),
+      text: event.segs.map((seg) => seg.utf8 || '').join('').replace(/\s+/g, ' ').trim(),
+    }))
+    .filter((line) => line.text);
+
+  const payload = {
+    id,
+    language: track.languageCode || '',
+    auto: track.kind === 'asr',
+    tracks: listed,
+    lines,
+    note:
+      track.kind === 'asr'
+        ? 'This is YouTube’s automatic transcript, so it contains recognition errors — read a line before you reuse it.'
+        : '',
+  };
+  cacheSet(key, payload, 1800);
+  return payload;
 }

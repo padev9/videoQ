@@ -113,6 +113,20 @@ function emptyState(title, text, cta = '') {
   return `<div class="empty"><h3>${esc(title)}</h3><p>${esc(text)}</p>${cta ? `<div class="row" style="justify-content:center;margin-top:14px">${cta}</div>` : ''}</div>`;
 }
 
+/**
+ * A collapsed panel at the top of every view. `about` is the reminder of what
+ * the section is for; `steps` is what to do on it; `note` is the caveat.
+ */
+function howto(steps, { about = '', note = '' } = {}) {
+  return `
+    <details class="howto">
+      <summary>${about ? 'What this is &amp; how to use it' : 'How to use this page'}</summary>
+      ${about ? `<p class="howto-about">${about}</p>` : ''}
+      <ol class="howto-steps">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
+      ${note ? `<p class="howto-note">${note}</p>` : ''}
+    </details>`;
+}
+
 const thumbUrl = (video) =>
   video.thumbnail || (video.id ? `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg` : '');
 
@@ -153,6 +167,13 @@ async function renderDashboard() {
         <a class="btn ghost" href="#/ai">Open AI Studio</a>
       </div>
     </div>
+
+    ${howto([
+      'Connect your channel once in <b>My Channel</b> — the overview needs a baseline to compare against.',
+      'Track 3–5 competitors; their best recent uploads and outliers surface on this page.',
+      'Every keyword you score is stored locally — click a row to reopen the full report.',
+      'Work left to right each session: what moved, what to research, what to publish.',
+    ], { about: 'The front page of the workspace: your own channel, the competitors you track and every keyword you have already scored. Open it first each session, then jump to whichever number looks wrong.' })}
 
     ${myChannelHero(mine)}
 
@@ -269,6 +290,17 @@ async function renderChannel(params) {
         <p class="page-sub">Full channel read: growth signals, cadence, engagement, outlier detection and a weighted 0–100 audit with fixes.</p>
       </div>
     </div>
+    ${howto([
+      'Paste an @handle, a channel URL or a UC… channel ID.',
+      'Read <b>median views</b>, not the average — one viral upload does not flatter a median.',
+      'Uploads/week is the cadence of the last ~30 videos; add your own channel to compare.',
+      'Top fixes are ranked by points available — fix the first two before anything else.',
+      'Audit a channel you compete with before copying its format: the numbers say whether the format or the audience did the work.',
+    ], {
+      about: 'A health check for any channel, yours or a competitor’s. It answers “is this channel set up to grow?” with a 0–100 score and the fixes worth the most points — not a pile of opinions.',
+      note: 'Audit 0–100 blends cadence, packaging, engagement and consistency. Anything above 70 is healthy; below 45 means the basics are missing.',
+    })} 
+
     <form class="row" id="channelForm" style="margin-bottom:18px">
       <input class="input" name="input" value="${esc(input)}" placeholder="@handle, https://youtube.com/@who, or UC…" style="flex:1;min-width:260px" required />
       <button class="btn" type="submit">Audit channel</button>
@@ -451,6 +483,14 @@ async function renderVideo(params) {
         <p class="page-sub">Views per hour, engagement, outlier multiple against the channel's own baseline, plus packaging checks for the title, description and tags.</p>
       </div>
     </div>
+    ${howto([
+      'Paste a watch link, a <span class="mono">?v=</span> URL or a bare 11-character video ID.',
+      'Read <b>Views / hour</b> first. Past ~6 months it becomes a lifetime average and the label says so.',
+      'Outlier compares this video with the channel\u2019s recent uploads: 2×+ is a real hit, under 0.6× is a packaging problem.',
+      'Title / Description / Tags are packaging checks. A description clears 80 only with chapters, hashtags, a link and the keyword.',
+      'Click <b>Research this keyword</b> to turn the title into a demand and difficulty report.',
+    ], { about: 'One upload measured against its own channel. It tells you whether the video missed its channel (packaging problem) or whether the whole channel is quiet (reach problem) — two very different fixes.' })} 
+
     <form class="row" id="videoForm" style="margin-bottom:18px">
       <input class="input" name="input" value="${esc(input)}" placeholder="Paste a YouTube link or video ID" style="flex:1;min-width:260px" required />
       <button class="btn" type="submit">Analyze</button>
@@ -569,11 +609,21 @@ async function renderKeyword(params) {
       <button class="btn ghost" id="bulkToggle">Compare keywords</button>
     </div>
 
+    ${howto([
+      'Type a 2–4 word phrase, not a title. If it comes back as <b>3</b>, you typed a string, not a keyword.',
+      'In the demand panel, if <b>Autocomplete matches</b> is 0, rephrase using words that actually appear in suggestions.',
+      'Check <b>Median channel subs (top 10)</b>. Under ~100K is your lane; 1M+ means you are renting attention, not earning it.',
+      'Open <b>Top results</b> and find the weakest video on page one. If you can beat its title and thumbnail, the difficulty number is believable.',
+      'Score 2–3 related rows standalone and keep the best opportunity — then put that exact phrase in the title, the first 150 characters of the description, the first tag, and say it in the first ten seconds.',
+    ], {
+      about: 'Demand and difficulty for a single phrase, read from autocomplete and the live top 10 results. It answers “can I realistically win this phrase?” before you spend a day making the video.',
+      note: 'Best target: demand <b>50+</b>, difficulty <b>under 40</b> (lower is easier — “all three above 50” is not the goal), opportunity <b>55+</b>. The Al-Baqarah ladder ends at <b>memorize surah al baqarah</b> — 47 demand / 34 difficulty / 42 opportunity (Fair). The ayah range belongs in the title and thumbnail as a qualifier, never in the keyword box.' })} 
+
     <section class="card" style="margin-bottom:16px">
       <form class="row" id="kwForm">
         <input class="input" name="q" value="${esc(initial)}" placeholder="e.g. ai video editing tutorial" style="flex:1;min-width:240px" required />
         <select class="select" name="region" style="width:120px">
-          ${['US', 'GB', 'CA', 'AU', 'IN', 'DE', 'FR', 'ES', 'BR', 'MX', 'JP', 'KR', 'NG', 'ZA', 'AE', 'TR'].map((r) => `<option ${state.settings?.region === r ? 'selected' : ''}>${r}</option>`).join('')}
+          ${['US', 'GB', 'CA', 'AU', 'IN', 'DE', 'FR', 'ES', 'BR', 'MX', 'JP', 'KR', 'NG', 'SN', 'ZA', 'AE', 'TR'].map((r) => `<option ${state.settings?.region === r ? 'selected' : ''}>${r}</option>`).join('')}
         </select>
         <button class="btn" type="submit">Score keyword</button>
       </form>
@@ -642,6 +692,28 @@ async function renderKeyword(params) {
   body.innerHTML = keywordReportHTML(report);
   bindRelated(body);
 
+  const coachBtn = document.getElementById('kwCoach');
+  if (coachBtn) {
+    coachBtn.addEventListener('click', async () => {
+      const out = document.getElementById('kwCoachOut');
+      const model = state.settings?.llm?.model || 'your model';
+      out.style.display = 'block';
+      out.textContent = `Asking ${model}… (local models can take a minute)`;
+      coachBtn.disabled = true;
+      try {
+        const res = await api('/api/ai/chat', {
+          method: 'POST',
+          body: { keyword: report.keyword, question: keywordCoachPrompt(report) },
+        });
+        out.textContent = `${res.warning ? `${res.warning}\n\n` : ''}${res.reply}`;
+      } catch (err) {
+        out.textContent = err.message;
+      } finally {
+        coachBtn.disabled = false;
+      }
+    });
+  }
+
   function bindRelated(root) {
     root.querySelectorAll('[data-kw]').forEach((node) => {
       node.addEventListener('click', () => {
@@ -651,7 +723,88 @@ async function renderKeyword(params) {
   }
 }
 
+/**
+ * Turns a keyword report into one concrete recommendation. Deliberately
+ * deterministic: demand/difficulty describe the phrase, not your video, so the
+ * only real lever is which phrase you target.
+ */
+function nextMove(r) {
+  const words = r.keyword.trim().split(/\s+/).filter(Boolean).length;
+  const matchSignal = r.signals.volume.find((s) => s.label === 'Autocomplete matches');
+  const matches = Number(matchSignal?.value || 0);
+  const byVolume = [...r.related].sort((a, b) => b.volume - a.volume);
+  const narrowest = [...r.related].sort(
+    (a, b) => b.keyword.split(/\s+/).length - a.keyword.split(/\s+/).length || b.volume - a.volume,
+  )[0];
+  const bullets = [];
+  let headline;
+
+  if (r.difficulty >= 70) {
+    headline = narrowest
+      ? `Go narrower: “${narrowest.keyword}”.`
+      : `Go narrower than “${r.keyword}”.`;
+    bullets.push(
+      `The top 10 is too strong (difficulty ${r.difficulty}). Add a qualifier — <b>for beginners</b>, <b>step by step</b>, a year, a level, a device — and score the longer phrase.`,
+      `A 4–5 word phrase usually drops difficulty 20–30 points without killing demand.`,
+    );
+  } else if (r.opportunity >= 55) {
+    headline = `Use “${r.keyword}” as the target phrase.`;
+    bullets.push(
+      `Put it verbatim in the title, the first 150 characters of the description, the first tag, and say it out loud in the first ten seconds.`,
+      `Open <b>Top results</b> and beat the weakest video on page one — that is the slot this opportunity score is pointing at.`,
+    );
+  } else if (r.opportunity >= 40) {
+    headline = `“${r.keyword}” is usable — build the upload around it.`;
+    bullets.push(
+      `Put it verbatim in the title, the first 150 characters of the description and the first tag. Keep any qualifier (episode, range, part) in the title, not in the keyword.`,
+      `Fair, not easy (opportunity ${r.opportunity}): page one is reachable, but only with a clearer promise than the current top results — check the weakest one in <b>Top results</b>.`,
+    );
+  } else {
+    headline = `“${r.keyword}” is thin as a main target.`;
+    bullets.push(
+      `Demand ${r.volume} leaves little room — use it as a supporting keyword inside a bigger upload instead of building the video around it.`,
+      byVolume[0]
+        ? `Score “${byVolume[0].keyword}” next — it is the strongest variation autocomplete did return (${byVolume[0].volume}).`
+        : 'No variations came back at all: retry with a 2–3 word seed before spending time on this phrase.',
+    );
+  }
+
+  if (!matches) {
+    bullets.push(
+      `<b>Autocomplete has zero matches for this phrase.</b> Nobody types it this way, so a low demand score is a phrasing problem, not a packaging problem.`,
+    );
+  }
+  if (words > 4) {
+    bullets.push(
+      `<b>${words} words is a title, not a keyword.</b> Keep the qualifiers (episode, verse range, part number) in the title and thumbnail and score a 2–4 word phrase.`,
+    );
+  }
+  if (r.medianSubs >= 1_000_000) {
+    bullets.push(
+      `Median top-10 channel is ${Math.round(r.medianSubs / 1_000_000)}M subs — you are competing with audience, not packaging. Expect slower pickup.`,
+    );
+  }
+
+  return { headline, bullets: bullets.slice(0, 4) };
+}
+
+/** Evidence digest handed to the model — no invented numbers, only the report. */
+function keywordCoachPrompt(r) {
+  const sig = (list) => list.map((s) => `${s.label}: ${s.value}`).join('; ');
+  return [
+    `Keyword report for "${r.keyword}" (${r.grade}).`,
+    `Demand ${r.volume}/100, difficulty ${r.difficulty}/100, opportunity ${r.opportunity}/100.`,
+    `Demand signals — ${sig(r.signals.volume)}.`,
+    `Difficulty signals — ${sig(r.signals.difficulty)}.`,
+    r.related.length
+      ? `Autocomplete variations: ${r.related.slice(0, 12).map((k) => `${k.keyword} (${k.volume})`).join(', ')}.`
+      : 'No autocomplete variations were returned.',
+    'Give exactly three moves: (1) the phrase to target or the exact modification to make, (2) what goes in the title, (3) what goes in the description, tags and first ten seconds. Use only the numbers above; if a signal is missing, say what to check.',
+  ].join('\n');
+}
+
 function keywordReportHTML(r) {
+  const move = nextMove(r);
   return `
     <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px;margin-bottom:16px">
       <section class="card pad-lg">
@@ -688,6 +841,16 @@ function keywordReportHTML(r) {
         </div>
       </section>
     </div>
+
+    <section class="card" style="margin-bottom:16px">
+      <div class="card-head">
+        <div><h2 class="card-title">Next move</h2><p class="card-sub">The scores describe the phrase, not your video. To change them, change the phrase — not the title.</p></div>
+        ${state.settings?.llmConfigured ? '<button class="btn ghost small" id="kwCoach">Ask my model</button>' : ''}
+      </div>
+      <p style="margin:0 0 8px;font-size:14px;font-weight:600">${esc(move.headline)}</p>
+      <ul class="list-plain">${move.bullets.map((b) => `<li><span>•</span><span>${b}</span></li>`).join('')}</ul>
+      <div id="kwCoachOut" class="note" style="display:none;margin-top:12px;white-space:pre-wrap"></div>
+    </section>
 
     <div class="grid c2">
       <section class="card">
@@ -735,6 +898,13 @@ async function renderCompetitors() {
       </div>
       <button class="btn ghost" id="refreshCompetitors">Refresh all</button>
     </div>
+
+    ${howto([
+      'Add 3–5 channels in your niche — public data only, no sign-in.',
+      'Compare <b>median views</b> and <b>uploads/week</b>; subscriber counts move too slowly to guide anything.',
+      'Each <b>Refresh all</b> stores a snapshot, so growth columns fill in from the second refresh onward.',
+      'Open a competitor\u2019s best recent uploads to see the packaging pattern worth imitating.',
+    ], { about: 'Your niche watchlist, refreshed whenever you ask. It answers “who is actually growing around me, and what are they shipping?” — median views and upload cadence, because subscriber counts move too slowly to guide anything.' })}
 
     <section class="card" style="margin-bottom:16px">
       <form class="row" id="addCompetitor">
@@ -896,6 +1066,13 @@ async function renderAI(params) {
       <span class="pill ${state.settings?.llmConfigured ? 'info' : ''}">${state.settings?.llmConfigured ? `LLM: ${esc(state.settings.llm.model)}` : 'heuristic engine'}</span>
     </div>
 
+    ${howto([
+      'Pick a tab: titles, description, tags, video ideas, thumbnail text, or the coach chat.',
+      'Give it the topic plus the audience, and paste in the keyword you chose in Keyword Research.',
+      'With a model configured in Settings you get an LLM answer; without one the deterministic generators still produce drafts.',
+      'Treat every draft as a proposal — generated phrases are not scored for demand, so run the winner back through Keyword Research.',
+    ], { about: 'Drafting help for titles, descriptions, tags, video ideas and thumbnail text. It proposes wording only: nothing here is scored for demand, and the model never sees your real CTR.' })}
+
     <div class="tabs">${AI_TABS.map((t) => `<button data-tab="${t.id}" class="${t.id === tab ? 'active' : ''}">${t.label}</button>`).join('')}</div>
     <div id="aiBody"></div>
   `;
@@ -1042,6 +1219,13 @@ async function renderTrending(params) {
         <p class="page-sub">YouTube blocks anonymous access to its own trending feed, so videoQ ranks uploads in a window by view count — the same "what is popping" signal, filtered to your niche.</p>
       </div>
     </div>
+    ${howto([
+      'Add a topic to filter to your niche; leave it blank and the feed rotates, so two scans can show different niches.',
+      'Rows are ranked by views inside the chosen window — this replaces YouTube\u2019s own trending feed, which blocks anonymous access.',
+      'Use it for what is working this week; confirm long-term demand in Keyword Research before committing.',
+      'Read views against upload age: a 3-day-old 200K upload beats a year-old 1M one.',
+    ], { about: 'What is getting attention this week inside the niche you type in. It answers “what topics are hot right now?” — useful for timing, not for deciding what to publish.' })} 
+
     <form class="row" id="trendForm" style="margin-bottom:16px">
       <input class="input" name="topic" value="${esc(topic)}" placeholder="Topic or niche (leave blank for a rotating broad feed)" style="flex:1;min-width:240px" />
       <select class="select" name="upload" style="width:150px">
@@ -1162,6 +1346,13 @@ async function renderMyChannel(params) {
         <h1 class="page-title">${editing ? 'Change your channel' : 'My channel'}</h1>
         <p class="page-sub">Connect the channel you publish to. videoQ pins it across the dashboard and the extension, scores your latest upload, and turns your keyword gaps into research targets.</p>
       </div></div>
+      ${howto([
+        'Connect with an @handle or channel URL — public data only, no Google sign-in and no quota.',
+        'Roster chips switch channels; drag the grip to reorder. The primary channel drives the dashboard and the extension.',
+        'Each upload is scored on its own: title score, views/hour and outlier against your own median.',
+        'Keyword ideas come from your own titles — click one to score its demand before you reuse it.',
+      ], { about: 'The channel you publish to, connected once from public data. It points the dashboard, the Playbook and the browser extension at the right uploads, and keeps a real growth history for you.' })}
+
       <section class="card">
         <form class="row" id="connectMyChannel">
           <input class="input" name="input" value="${esc(editing ? '' : '')}" placeholder="@yourhandle or https://youtube.com/@yourhandle" style="flex:1;min-width:260px" required />
@@ -1180,7 +1371,7 @@ async function renderMyChannel(params) {
             ['Growth tracking', 'Subscriber and upload snapshots each time the workspace opens, so the delta is real, not estimated.'],
           ].map(([title, text]) => `<div class="metric"><div class="k">${esc(title)}</div><div class="s" style="font-size:12px;line-height:1.5">${esc(text)}</div></div>`).join('')}
         </div>
-        <p class="tiny dim" style="margin:14px 0 0"><strong>Private analytics stay out of scope by design.</strong> Watch time, impressions CTR, traffic sources and revenue only exist behind the YouTube Analytics API, which needs a Google Cloud project, an OAuth client and quota. videoQ is keyless and local, so it shows public numbers and tells you how to reason about them rather than pretending to have yours.</p>
+        <p class="tiny dim" style="margin:14px 0 0"><strong>Private analytics stay private — yours to import.</strong> Watch time, impressions CTR and retention are not public, so videoQ never pretends to have them. YouTube does give them to you, though: export the Content table from <b>Studio → Analytics → Advanced mode</b> and drop the CSV into <a href="#/studio">Studio Import</a>. No Google login, no Cloud project, no quota.</p>
       </section>`;
     document.getElementById('connectMyChannel').addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -1405,6 +1596,14 @@ async function renderDiscover(params) {
       </form>
     </div>
 
+    ${howto([
+      'Enter a niche seed (or leave it blank for a broad scan) and pick the upload window.',
+      '<b>Rising</b> = fresh uploads earning faster than older ones; the × is momentum against the niche baseline.',
+      '<b>Outliers</b> = videos far above their own channel baseline — the topic worked, not just the audience.',
+      '<b>Breakouts</b> = small channels punching above their weight, the best patterns to copy.',
+      'Take a winning title from here into Keyword Research before you build around it.',
+    ], { about: 'Topic-level exploration instead of one phrase. It answers “which subjects are rising, and who is breaking out while they rise?” so you can copy a format that is working, not a single lucky video.' })}
+
     <p class="tiny dim" style="margin-bottom:16px">Scanning <strong>${esc(topic)}</strong>. ${esc(data.note || '')}</p>
 
     <section class="card" style="margin-bottom:16px">
@@ -1476,6 +1675,666 @@ async function renderDiscover(params) {
 }
 
 /* ------------------------------------------------------------------ */
+/* playbook — what already works on this channel                       */
+/* ------------------------------------------------------------------ */
+
+async function renderPlaybook(params) {
+  loading(3);
+  const channelId = params.get('channelId') || '';
+  let data;
+  try {
+    data = await api(`/api/playbook?channelId=${encodeURIComponent(channelId)}`);
+  } catch (err) {
+    view.innerHTML = emptyState('Connect a channel first', err.message, '<a class="btn ghost" href="#/mychannel">Open My Channel</a>');
+    return;
+  }
+
+  const { channel, doMore = [], avoid = [], themes = [], weekday = [], best, sample, medianViewsText, shortsShare, uniform, note } = data;
+  const liftPill = (lift) =>
+    `<span class="pill ${lift >= 1.25 ? 'good' : lift <= 0.8 ? 'bad' : ''}">${lift == null ? '—' : `${lift}×`}</span>`;
+  const rankedDay = [...weekday].sort((a, b) => (b.medianViews || 0) - (a.medianViews || 0))[0];
+
+  const traitRow = (t) => `
+    <div class="kw-row" style="cursor:default;align-items:flex-start;margin-bottom:9px">
+      <div style="min-width:0;flex:1">
+        <div style="font-size:13px;font-weight:600">${esc(t.label)}</div>
+        <div class="tiny dim">${esc(t.category)} · ${t.count} upload${t.count === 1 ? '' : 's'} · median ${esc(t.medianViewsText)}</div>
+        ${t.examples?.[0] ? `<a class="tiny dim truncate" style="display:block;margin-top:3px" href="#/video?id=${esc(t.examples[0].id)}">best: ${esc(t.examples[0].title)}</a>` : ''}
+      </div>
+      <div style="flex:none">${liftPill(t.lift)}</div>
+    </div>`;
+
+  // On a series channel every upload shares the same packaging, so no trait can
+  // separate the winners. Fall back to the subjects that do, rather than showing
+  // a blank card on a channel that has a clear answer ("more of this reciter").
+  const asTrait = (t) => ({
+    label: t.theme,
+    category: 'Theme',
+    count: t.count,
+    medianViewsText: t.medianViewsText,
+    lift: t.lift,
+    examples: [{ id: t.top.id, title: t.top.title }],
+  });
+  const more = doMore.length ? doMore : themes.filter((t) => t.lift >= 1.25).map(asTrait);
+  const less = avoid.length ? avoid : themes.filter((t) => t.lift > 0 && t.lift <= 0.8).map(asTrait);
+  const usingThemes = !doMore.length && more.length > 0;
+
+  view.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Playbook</h1>
+        <p class="page-sub">What already earns views on <strong>${esc(channel.title || channel.id)}</strong> — measured from ${sample} public uploads, not guessed.</p>
+      </div>
+      <div class="row">
+        <a class="btn ghost" href="#/mychannel">My Channel</a>
+        <button class="btn ghost" id="replaybook">Re-scan</button>
+      </div>
+    </div>
+
+    ${howto([
+      'Read <b>Do more of this</b> first: those are the title and format choices whose median views beat this channel\u2019s own median.',
+      'A pattern is only listed once at least 3 uploads fit it — a single hit is luck, not a formula.',
+      'Open <b>Themes</b> to see which subjects recur in your best uploads; those are the safest next videos.',
+      'Follow the reference link on a row to watch the upload that proved the pattern.',
+    ], {
+      about: 'Your own upload history read backwards: which title shapes, formats and subjects already beat your median. It reports what has worked on this channel — it cannot promise what will work next.',
+      note: 'Every row compares uploads against your own median. This is descriptive — it says what has worked here, not what will work next.',
+    })}
+
+    <div class="grid c4" style="margin-bottom:16px">
+      ${metric('Uploads analysed', String(sample), 'recent public uploads')}
+      ${metric('Channel median', medianViewsText || '—', 'views per upload')}
+      ${metric('Best upload', best ? outlierText(best.multiple) : '—', best ? best.title : 'no data')}
+      ${metric('Shorts share', shortsShare == null ? '—' : `${shortsShare}%`, 'of recent uploads')}
+    </div>
+
+    <div class="grid c2" style="margin-bottom:16px">
+      <section class="card">
+        <div class="card-head"><div><h2 class="card-title">Do more of this</h2><p class="card-sub">Patterns at least 1.25× above your median.</p></div></div>
+        ${usingThemes ? '<p class="tiny dim" style="margin:0 0 10px">Your uploads already share the same format, so nothing in the packaging varies. These are the <b>subjects</b> that beat your median.</p>' : ''}
+        ${more.length ? more.map(traitRow).join('') : `<p class="dim tiny" style="margin:0">${uniform ? 'Every upload shares the same packaging and no subject stands out yet. Publish a few more, then re-scan.' : 'No pattern clears 1.25× on this sample yet. Publish more, then re-scan.'}</p>`}
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2 class="card-title">Pull back on this</h2><p class="card-sub">Patterns at or below 0.8× your median.</p></div></div>
+        ${less.length ? less.map(traitRow).join('') : '<p class="dim tiny" style="margin:0">Nothing is clearly underperforming — that is a good sign.</p>'}
+      </section>
+    </div>
+
+    <section class="card" style="margin-bottom:16px">
+      <div class="card-head"><div><h2 class="card-title">Themes in your titles</h2><p class="card-sub">Word pairs appearing in 3+ uploads, ranked by median views against your channel median.</p></div></div>
+      ${themes.length ? `<div class="table-wrap"><table class="table">
+        <thead><tr><th>Theme</th><th class="num">Uploads</th><th class="num">Median views</th><th class="num">Lift</th><th>Best example</th></tr></thead>
+        <tbody>${themes.map((t) => `<tr>
+          <td><span class="chip">${esc(t.theme)}</span></td>
+          <td class="num">${t.count}</td>
+          <td class="num">${esc(t.medianViewsText)}</td>
+          <td class="num">${liftPill(t.lift)}</td>
+          <td><a class="tiny truncate" style="display:block;max-width:300px" href="#/video?id=${esc(t.top.id)}">${esc(t.top.title)}</a></td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : '<p class="dim tiny" style="margin:0">No repeated theme yet — every title is unique. Pick one subject and make a series of it.</p>'}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2 class="card-title">Best weekday</h2><p class="card-sub">Median views by publish day. Days with one upload are not a pattern.</p></div></div>
+      <div class="chips">
+        ${weekday.length
+          ? weekday.map((d) => `<span class="pill ${rankedDay && d.day === rankedDay.day ? 'good' : ''}">${esc(d.day.slice(0, 3))} · ${esc(fmt.count(d.medianViews))} <span class="dim">(${d.uploads})</span></span>`).join('')
+          : '<span class="dim tiny">Not enough dated uploads yet.</span>'}
+      </div>
+    </section>
+
+    <p class="tiny dim" style="margin-top:16px">${esc(note || '')}</p>
+  `;
+
+  document.getElementById('replaybook').addEventListener('click', async () => {
+    await api('/api/cache', { method: 'DELETE' }).catch(() => {});
+    renderPlaybook(params);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* insights: comments, script, velocity, shorts                        */
+/* ------------------------------------------------------------------ */
+
+const INSIGHT_TABS = [
+  { key: 'comments', label: 'Comments', hint: 'What people keep saying' },
+  { key: 'script', label: 'Script', hint: 'Your own words as title material' },
+  { key: 'velocity', label: 'Velocity', hint: 'Is this upload speeding up?' },
+  { key: 'shorts', label: 'Shorts', hint: 'Did Shorts move the long uploads?' },
+];
+
+async function copyText(value, label = 'Copied') {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast(label);
+  } catch {
+    toast('Could not copy — select the text instead', 'bad');
+  }
+}
+
+function insightTabs(active) {
+  return `<div class="chips" style="margin-bottom:16px">${INSIGHT_TABS.map(
+    (tab) =>
+      `<a class="pill ${tab.key === active ? 'good' : ''}" style="text-decoration:none" title="${esc(tab.hint)}" href="#/insights?tab=${tab.key}">${esc(tab.label)}</a>`,
+  ).join('')}</div>`;
+}
+
+const commentRow = (comment) => `
+  <div style="margin-bottom:11px">
+    <div class="tiny" style="line-height:1.45">${esc(String(comment.text || '').slice(0, 220))}</div>
+    <div class="tiny dim">${esc(comment.author || 'viewer')}${comment.likes ? ` · ${fmt.count(comment.likes)} likes` : ''}${comment.publishedText ? ` · ${esc(comment.publishedText)}` : ''}${comment.videoId ? ` · <a href="#/video?id=${esc(comment.videoId)}">open video</a>` : ''}</div>
+  </div>`;
+
+async function renderInsights(params) {
+  const requested = params.get('tab') || '';
+  const tab = INSIGHT_TABS.some((entry) => entry.key === requested) ? requested : 'comments';
+  loading(3);
+
+  let data = null;
+  let error = '';
+  let scriptId = params.get('id') || '';
+
+  if (tab === 'script') {
+    if (scriptId) {
+      try {
+        data = await api(`/api/insights/script?id=${encodeURIComponent(scriptId)}`);
+      } catch (err) { error = err.message; }
+    }
+  } else {
+    try {
+      data = await api(`/api/insights/${tab}`);
+    } catch (err) { error = err.message; }
+  }
+
+  const metricRow = (cells) => `<div class="grid c4" style="margin-bottom:16px">${cells.join('')}</div>`;
+
+  const commentsBody = data
+    ? `
+      ${metricRow([
+        metric('Comments read', String(data.scanned), `${data.videos.length} video${data.videos.length === 1 ? '' : 's'}`),
+        metric('Questions', `${data.questionShare}%`, 'contain a question mark'),
+        metric('Repeated phrases', String(data.repeated.length), 'in 2+ comments'),
+        metric('Top comment', data.top[0] ? fmt.count(data.top[0].likes) : '—', data.top[0] ? 'likes' : 'no comments'),
+      ])}
+      <div class="grid c2" style="margin-bottom:16px">
+        <section class="card">
+          <div class="card-head"><div><h2 class="card-title">Keeps coming up</h2><p class="card-sub">Word pairs from at least two different comments.</p></div></div>
+          ${data.repeated.length
+            ? data.repeated.map((entry) => `
+              <div style="margin-bottom:11px">
+                <div class="tiny" style="font-weight:600"><span class="chip">${esc(entry.phrase)}</span> <span class="dim">${entry.count} comments</span></div>
+                ${entry.examples[0] ? `<div class="tiny dim" style="margin-top:3px">“${esc(String(entry.examples[0].text).slice(0, 130))}”</div>` : ''}
+              </div>`).join('')
+            : '<p class="dim tiny" style="margin:0">Not enough comments for a pattern yet — a phrase has to appear in two different comments before it counts.</p>'}
+        </section>
+        <section class="card">
+          <div class="card-head"><div><h2 class="card-title">Questions</h2><p class="card-sub">Most-liked first. Each one is a video nobody made for them.</p></div></div>
+          ${data.questions.length ? data.questions.map(commentRow).join('') : '<p class="dim tiny" style="margin:0">No questions in this sample.</p>'}
+        </section>
+      </div>
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h2 class="card-title">Requests</h2><p class="card-sub">Comments asking for something specific — a reciter, a part, a format.</p></div></div>
+        ${data.requests.length ? data.requests.map(commentRow).join('') : '<p class="dim tiny" style="margin:0">Nobody has asked for anything specific in this sample.</p>'}
+      </section>
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h2 class="card-title">Where this came from</h2><p class="card-sub">The uploads that were read, newest first.</p></div></div>
+        ${data.videos.length
+          ? data.videos.map((video) => `<div class="tiny" style="margin-bottom:6px"><a href="#/video?id=${esc(video.id)}">${esc(video.title)}</a> <span class="dim">· ${video.comments} comments · ${esc(video.viewsText)} views</span></div>`).join('')
+          : '<p class="dim tiny" style="margin:0">These uploads have no public comments yet. The first few are usually the ones that arrive with a video, and they are worth replying to.</p>'}
+      </section>
+      <p class="tiny dim">${esc(data.note || '')}</p>`
+    : '';
+
+  const scriptBody = `
+    <section class="card" style="margin-bottom:16px">
+      <form class="row" id="scriptForm" style="flex-wrap:wrap;gap:10px">
+        <input class="input" name="id" value="${esc(scriptId)}" placeholder="Video URL or 11-char id" style="flex:1;min-width:260px" required />
+        <button class="btn" type="submit">Read it</button>
+      </form>
+      <p class="tiny dim" style="margin:10px 0 0">Reads the description and chapter titles; uses captions only when YouTube actually serves them.</p>
+    </section>
+    ${data
+      ? `
+      <div class="grid c4" style="margin-bottom:16px">
+        ${metric('Source', data.source === 'captions' ? 'captions' : 'description', data.source === 'captions' ? (data.auto ? 'auto-generated' : 'uploader track') : 'the words you wrote')}
+        ${metric('Lines read', String(data.lineCount), data.lineCount ? 'candidates scored' : 'nothing to read')}
+        ${metric('Candidates', String(data.packaging.lines.length), 'worth a title test')}
+        ${metric('Opening hook', data.packaging.hook ? 'found' : '—', data.packaging.hook ? 'line under 60s' : 'no early line')}
+      </div>
+      ${data.packaging.lines.length
+        ? `<section class="card" style="margin-bottom:16px">
+            <div class="card-head"><div><h2 class="card-title">Lines you already wrote</h2><p class="card-sub">Ranked on length, concreteness and position — not on meaning.</p></div></div>
+            ${data.packaging.lines.map((line) => `
+              <div style="display:flex;gap:10px;align-items:flex-start;margin-bottom:10px">
+                <span class="chip" style="flex:none">${line.at == null ? '—' : fmt.duration(line.at)}</span>
+                <div style="flex:1;min-width:0">
+                  <div class="tiny" style="line-height:1.45">${esc(line.text)}</div>
+                  <div class="tiny dim">score ${line.score}</div>
+                </div>
+                <button class="btn ghost" type="button" data-copy="${esc(line.text)}" style="flex:none">Copy</button>
+              </div>`).join('')}
+          </section>`
+        : `<section class="card" style="margin-bottom:16px"><p class="dim tiny" style="margin:0">No usable line in that description. Add chapters (0:00 Why…, 1:20 How…) and the candidates appear.</p></section>`}
+      <p class="tiny dim">${esc(data.note || '')}</p>`
+      : error ? `<section class="card"><p class="dim tiny" style="margin:0">${esc(error)}</p></section>` : ''}
+  `;
+
+  const velocityBody = data
+    ? `
+      ${metricRow([
+        metric('Samples', String(data.samples), 'one per video per visit'),
+        metric('Baseline', data.baselineVph == null ? '—' : `${fmt.count(data.baselineVph)}/hr`, 'older uploads'),
+        metric('Watched', String(data.items.filter((item) => item.samples > 1).length), 'with two+ samples'),
+        metric('Uploads', String(data.items.length), 'in this window'),
+      ])}
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h2 class="card-title">Views per hour, now</h2><p class="card-sub">Every visit records a sample. Two samples make a trend; one makes a note.</p></div></div>
+        ${data.items.length
+          ? `<div class="table-wrap"><table class="table">
+              <thead><tr><th>Upload</th><th class="num">Age</th><th class="num">Views</th><th class="num">Recent/hr</th><th class="num">Overall/hr</th><th>Trend</th></tr></thead>
+              <tbody>${data.items.map((item) => `<tr>
+                <td><a class="tiny truncate" style="display:block;max-width:300px" href="#/video?id=${esc(item.id)}">${esc(item.title)}</a></td>
+                <td class="num">${item.ageHours == null ? '—' : `${Math.round(item.ageHours)}h`}</td>
+                <td class="num">${esc(item.viewsText)}</td>
+                <td class="num">${item.recentVph == null ? '—' : esc(String(item.recentVph))}</td>
+                <td class="num">${item.overallVph == null ? '—' : esc(String(item.overallVph))}</td>
+                <td>${item.direction === 'accelerating' ? '<span class="pill good">accelerating</span>' : item.direction === 'cooling' ? '<span class="pill bad">cooling</span>' : item.direction === 'steady' ? '<span class="pill">steady</span>' : `<span class="pill">${item.samples} sample${item.samples === 1 ? '' : 's'}</span>`}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>`
+          : '<p class="dim tiny" style="margin:0">No uploads recorded yet.</p>'}
+      </section>
+      <p class="tiny dim">${esc(data.note || '')}</p>`
+    : '';
+
+  const shortsBody = data
+    ? `
+      ${metricRow([
+        metric('Shorts', String(data.shortsCount), `${data.shortsWithDates} with a date`),
+        metric('Shorts median', data.shortsMedianViewsText || '—', 'views per Short'),
+        metric('Long after a Short', data.withShort.medianViewsText, `${data.withShort.uploads} uploads`),
+        metric('Long without', data.without.medianViewsText, `${data.without.uploads} uploads`),
+      ])}
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h2 class="card-title">${data.lift == null ? 'Not comparable yet' : `${data.lift}× on the paired uploads`}</h2><p class="card-sub">Median views of long uploads published within 3 days of a Short, against the rest.</p></div></div>
+        ${data.lift == null
+          ? `<p class="dim tiny" style="margin:0">Needs at least 3 uploads on each side before the difference means anything. Right now: ${data.withShort.uploads} paired, ${data.without.uploads} not.</p>`
+          : `<p class="tiny" style="margin:0;line-height:1.5">Uploads that followed a Short inside three days are sitting at <b>${esc(data.withShort.medianViewsText)}</b> median views, against <b>${esc(data.without.medianViewsText)}</b> for the ones that did not.</p>`}
+      </section>
+      <p class="tiny dim">${esc(data.note || '')}</p>`
+    : '';
+
+  view.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Insights</h1>
+        <p class="page-sub">Four things public data can still tell you about your own channel, after you hit publish.</p>
+      </div>
+      <div class="row"><button class="btn ghost" id="insightRefresh">Refresh</button></div>
+    </div>
+    ${howto([
+      'Pick the tab that matches the question you actually have — comments, script, velocity, shorts — then hit <b>Refresh</b> to re-read live data.',
+      '<b>Comments:</b> a request only counts when two different people say it; one comment is a person, two is demand.',
+      '<b>Script:</b> your description and chapter titles become a checklist of promises; captions are read only if YouTube serves them, which it usually does not.',
+      '<b>Velocity:</b> the first reading only sets the baseline — the rising/cooling label needs a later visit to compare against.',
+      '<b>Shorts:</b> paired vs unpaired is correlation, not proof. The × appears only with at least 3 uploads on each side.',
+    ], { about: 'Post-publish reading for your own channel: what viewers keep asking, what your own words already promise, whether a fresh upload is speeding up, and whether Shorts moved the long uploads. Public data only — no Studio numbers and no API keys.' })}
+    ${insightTabs(tab)}
+    ${data ? '' : error ? `<section class="card" style="margin-bottom:16px"><h3>Nothing to read</h3><p class="tiny dim" style="margin:6px 0 0">${esc(error)}</p></section>` : ''}
+    ${tab === 'comments' ? commentsBody : tab === 'script' ? scriptBody : tab === 'velocity' ? velocityBody : shortsBody}
+  `;
+
+  document.getElementById('insightRefresh').addEventListener('click', () => renderInsights(params));
+  document.getElementById('scriptForm')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = event.target.id.value.trim();
+    if (value) location.hash = `#/insights?tab=script&id=${encodeURIComponent(value)}`;
+  });
+  view.querySelectorAll('[data-copy]').forEach((button) => {
+    button.addEventListener('click', () => copyText(button.dataset.copy));
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* a/b tests                                                           */
+/* ------------------------------------------------------------------ */
+
+const EXP_LABELS = ['A', 'B', 'C'];
+const EXP_KINDS = { title: 'Titles', thumbnail: 'Thumbnails', both: 'Title + thumbnail' };
+const EXP_RESULTS = { winner: 'Winner', same: 'Performed the same', inconclusive: 'Inconclusive' };
+const selected = (value, current) => (value === current ? ' selected' : '');
+
+function experimentRow(experiment) {
+  const statusPill = experiment.status === 'done' ? 'good' : '';
+  const verdict =
+    experiment.result === 'winner' && experiment.winner
+      ? `Option ${experiment.winner} won`
+      : EXP_RESULTS[experiment.result] || '';
+
+  return `
+    <div style="display:flex;gap:12px;padding:14px 0;border-top:1px solid rgba(255,255,255,.07)">
+      <img src="${esc(thumbUrl({ id: experiment.videoId }))}" alt="" loading="lazy" style="width:96px;height:54px;object-fit:cover;border-radius:6px;background:#191c27;flex:none" />
+      <div style="min-width:0;flex:1">
+        <a class="tiny truncate" style="display:block;font-weight:600;font-size:13px" href="#/video?id=${esc(experiment.videoId)}">${esc(experiment.videoTitle || experiment.videoId)}</a>
+        <div class="tiny dim" style="margin:4px 0 8px">
+          <span class="pill ${statusPill}">${esc(experiment.status)}</span>
+          ${esc(EXP_KINDS[experiment.kind] || experiment.kind)} · planned ${esc(fmt.ago(experiment.createdAt))}${experiment.launchedAt ? ` · launched ${esc(fmt.ago(experiment.launchedAt))}` : ''}${verdict ? ` · <b>${esc(verdict)}</b>` : ''}
+        </div>
+        ${experiment.variants.map((variant) => `<div class="tiny" style="margin:3px 0"><span class="chip">${esc(variant.label)}</span> ${esc([variant.title, variant.thumb].filter(Boolean).join(' — ') || '—')}</div>`).join('')}
+        <details class="howto" style="margin-top:8px">
+          <summary>${experiment.status === 'done' ? 'Change the verdict' : 'Mark launched / record the verdict'}</summary>
+          <form data-exp="${esc(experiment.id)}" class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+            <select class="input" name="status" style="width:auto">
+              <option value="planned"${selected('planned', experiment.status)}>Planned</option>
+              <option value="running"${selected('running', experiment.status)}>Launched</option>
+              <option value="done"${selected('done', experiment.status)}>Finished</option>
+            </select>
+            <select class="input" name="winner" style="width:auto">
+              <option value="">No winner</option>
+              ${experiment.variants.map((variant) => `<option value="${esc(variant.label)}"${selected(variant.label, experiment.winner)}>Option ${esc(variant.label)}</option>`).join('')}
+            </select>
+            <select class="input" name="result" style="width:auto">
+              <option value="">Verdict not in yet</option>
+              <option value="winner"${selected('winner', experiment.result)}>A winner</option>
+              <option value="same"${selected('same', experiment.result)}>Performed the same</option>
+              <option value="inconclusive"${selected('inconclusive', experiment.result)}>Inconclusive</option>
+            </select>
+            <button class="btn" type="submit">Save</button>
+            <button class="btn ghost" type="button" data-del="${esc(experiment.id)}">Delete</button>
+          </form>
+        </details>
+      </div>
+    </div>`;
+}
+
+async function renderExperiments() {
+  loading(2);
+  let data;
+  try {
+    data = await api('/api/experiments');
+  } catch (err) {
+    view.innerHTML = emptyState('Could not load tests', err.message);
+    return;
+  }
+
+  const experiments = data.experiments || [];
+  const warnings = state.expWarnings || [];
+  state.expWarnings = [];
+
+  const variantFields = EXP_LABELS.map(
+    (label) => `
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
+        <span class="chip" style="min-width:26px;justify-content:center">${label}</span>
+        <input class="input" name="title${label}" placeholder="Title ${label} — max 100 characters" style="flex:1;min-width:240px" />
+        <input class="input" name="thumb${label}" placeholder="Thumbnail ${label} — the words on it, and what else changes" style="flex:1;min-width:240px" />
+      </div>`,
+  ).join('');
+
+  view.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">A/B tests</h1>
+        <p class="page-sub">Plan options YouTube's Test &amp; Compare can actually resolve, then keep the verdict. Studio runs the test — videoQ designs it and remembers it.</p>
+      </div>
+      <div class="row"><a class="btn ghost" href="#/ai">AI Studio</a></div>
+    </div>
+
+    ${howto([
+      'Enter the video, then 2–3 titles, thumbnails, or title+thumbnail pairs. Blank B or C is simply left out.',
+      'Read the warning if one appears: two options that share most of their words usually end without a winner.',
+      'Paste the options into <b>YouTube Studio → the video → A/B test</b> (desktop, advanced features on, long-form only), then mark it launched here.',
+      'When Studio ends the test, record the verdict. That is what makes the next test smarter than this one.',
+    ], {
+      about: 'The planning and memory around YouTube’s Test & Compare. Studio runs the test and declares the result; videoQ checks the two options are genuinely different, then keeps the verdict so the next test starts smarter.',
+      note: 'Test &amp; Compare has no API — no endpoint starts a test or reads its result — so the launch and the verdict are yours to enter. The plan and the history are kept on this machine.' })}
+
+    ${warnings.length
+      ? `<section class="card" style="margin-bottom:16px"><div class="card-head"><div><h2 class="card-title">Before you launch this one</h2><p class="card-sub">The plan is saved — these are the parts likely to spoil the result.</p></div></div>${warnings.map((warning) => `<p class="tiny" style="margin:4px 0;line-height:1.5">${esc(warning)}</p>`).join('')}</section>`
+      : ''}
+
+    <section class="card">
+      <div class="card-head"><div><h2 class="card-title">New test</h2><p class="card-sub">A video URL or 11-character id is enough; the title is just for reading the list.</p></div></div>
+      <form id="expForm">
+        <div class="row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <input class="input" name="video" placeholder="Video URL or 11-char id" style="flex:2;min-width:240px" required />
+          <input class="input" name="videoTitle" placeholder="Title (optional)" style="flex:2;min-width:200px" />
+          <select class="input" name="kind" style="width:auto">
+            <option value="title">Titles</option>
+            <option value="thumbnail">Thumbnails</option>
+            <option value="both">Title + thumbnail</option>
+          </select>
+        </div>
+        ${variantFields}
+        <div class="row" style="margin-top:12px"><button class="btn" type="submit">Save plan</button></div>
+      </form>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <div class="card-head"><div><h2 class="card-title">Your tests</h2><p class="card-sub">${experiments.length ? `${experiments.length} planned or finished.` : 'Nothing planned yet.'}</p></div></div>
+      ${experiments.length
+        ? experiments.map(experimentRow).join('')
+        : '<p class="dim tiny" style="margin:0">Your next upload is a good first candidate — plan it before you publish.</p>'}
+    </section>
+  `;
+
+  const form = document.getElementById('expForm');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const variants = EXP_LABELS.map((label) => ({
+      title: form[`title${label}`].value.trim(),
+      thumb: form[`thumb${label}`].value.trim(),
+    })).filter((variant) => variant.title || variant.thumb);
+    try {
+      const result = await api('/api/experiments', {
+        method: 'POST',
+        body: {
+          video: form.video.value.trim(),
+          videoTitle: form.videoTitle.value.trim(),
+          kind: form.kind.value,
+          variants,
+        },
+      });
+      state.expWarnings = result.review?.warnings || [];
+      toast(state.expWarnings.length ? 'Plan saved — read the warning' : 'Plan saved');
+      renderExperiments();
+    } catch (err) { toast(err.message, 'bad'); }
+  });
+
+  view.querySelectorAll('form[data-exp]').forEach((element) => {
+    element.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        await api(`/api/experiments/${encodeURIComponent(element.dataset.exp)}`, {
+          method: 'PATCH',
+          body: {
+            status: element.status.value,
+            winner: element.winner.value || null,
+            result: element.result.value || null,
+          },
+        });
+        toast('Test updated');
+        renderExperiments();
+      } catch (err) { toast(err.message, 'bad'); }
+    });
+  });
+
+  view.querySelectorAll('[data-del]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      try {
+        await api(`/api/experiments/${encodeURIComponent(button.dataset.del)}`, { method: 'DELETE' });
+        toast('Test deleted');
+        renderExperiments();
+      } catch (err) { toast(err.message, 'bad'); }
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* studio import                                                       */
+/* ------------------------------------------------------------------ */
+
+const STUDIO_STEPS = [
+  'Open <b>YouTube Studio → Analytics → Advanced mode</b>, then the <b>Content</b> tab.',
+  'Pick a date range — 28 or 90 days is plenty — and click <b>Export → CSV</b>.',
+  'Drop that file below. It is parsed on this machine and saved into <code>data/store.json</code>; nothing leaves the computer.',
+  'Re-import whenever the numbers move — the newest file replaces the old one.',
+];
+
+async function renderStudio() {
+  loading(2);
+  let data;
+  try {
+    data = await api('/api/studio');
+  } catch (err) {
+    view.innerHTML = emptyState('Could not read the import', err.message);
+    return;
+  }
+
+  const importer = (title) => `
+    <section class="card" id="studioImport">
+      <div class="card-head"><div><h2 class="card-title">${esc(title)}</h2><p class="card-sub">Studio's Content table export. A few hundred KB at most.</p></div></div>
+      <input class="input" id="studioFile" type="file" accept=".csv,text/csv" style="width:100%" />
+      <p class="tiny dim" style="margin:10px 0 6px">No file handy? Paste the CSV instead:</p>
+      <textarea class="input" id="studioPaste" rows="4" spellcheck="false" placeholder="Video,Video title,Impressions,Impressions click-through rate (%),Views,…" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="studioPasteBtn" type="button">Import pasted CSV</button>
+      </div>
+      <p class="tiny dim" style="margin:12px 0 0">These rows are private channel data — videoQ keeps them in its own store file and never sends them anywhere.</p>
+    </section>`;
+
+  const send = async (csv, source) => {
+    try {
+      await api('/api/studio/import', { method: 'POST', body: { csv, source } });
+      toast('Studio export imported');
+      renderStudio();
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+  };
+
+  const wire = () => {
+    document.getElementById('studioFile')?.addEventListener('change', async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      send(await file.text(), file.name);
+    });
+    document.getElementById('studioPasteBtn')?.addEventListener('click', () => {
+      const csv = document.getElementById('studioPaste').value;
+      if (!csv.trim()) {
+        toast('Paste the CSV first', 'bad');
+        return;
+      }
+      send(csv, 'pasted CSV');
+    });
+  };
+
+  if (!data.imported) {
+    view.innerHTML = `
+      <div class="page-head"><div>
+        <h1 class="page-title">Studio import</h1>
+        <p class="page-sub">Your real impressions, click-through rate and retention — the numbers videoQ cannot see from outside, imported for free with no Google login.</p>
+      </div></div>
+
+      ${howto(STUDIO_STEPS, {
+        about: 'Your private Studio numbers — impressions click-through rate and average percentage viewed — brought in as one CSV. This is the only view that separates “nobody clicked” from “nobody watched”.',
+        note: 'No Cloud project, no OAuth client, no quota. One CSV from Studio is all this needs.',
+      })}
+
+      ${importer('Import your Studio export')}
+
+      <section class="card" style="margin-top:16px">
+        <div class="card-head"><div><h2 class="card-title">What this unlocks</h2><p class="card-sub">Packaging and content, finally measurable apart.</p></div></div>
+        <div class="grid c2">
+          ${[
+            ['Which thumbnails earn the click', 'Impressions CTR per video against your own median — not a benchmark borrowed from a different niche.'],
+            ['Whether the video holds it', 'Average percentage viewed separates videos that promise too much from videos that only look dull.'],
+            ['The cheapest fixes first', 'An under-packaged video already holds viewers; a new thumbnail is the whole job.'],
+          ].map(([title, text]) => `<div class="metric"><div class="k">${esc(title)}</div><div class="s" style="font-size:12px;line-height:1.5">${esc(text)}</div></div>`).join('')}
+        </div>
+      </section>`;
+    wire();
+    return;
+  }
+
+  const { source, importedAt, columns, sample, impressionsText, viewsText, weightedCtr, medianCtr, medianViewedPct, quadrants, blockedReason, top = [], note } = data;
+  const ctrText = (value) => (value == null ? '—' : fmt.pct(value));
+  const heldText = (value) => (value == null ? '—' : fmt.pct(value, 1));
+
+  view.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Studio import</h1>
+        <p class="page-sub">Real impressions, CTR and retention from <strong>${esc(source)}</strong> — imported ${esc(fmt.ago(importedAt))}, ${sample} videos.</p>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="studioReplace">Import another</button>
+        <button class="btn ghost" id="studioClear">Remove</button>
+      </div>
+    </div>
+
+    ${howto(STUDIO_STEPS, {
+      about: 'Your private Studio numbers — impressions click-through rate and average percentage viewed — kept on this machine. Re-import the CSV whenever you want the quadrants to reflect the last few weeks.',
+      note: 'Split points are your own medians, so a “low” CTR here is low for this channel — not for YouTube in general.',
+    })}
+
+    <div class="grid c4" style="margin-bottom:16px">
+      ${metric('Videos imported', String(sample), 'rows with a video id')}
+      ${metric('Impressions', impressionsText, `${viewsText} views`)}
+      ${metric('Channel CTR', ctrText(weightedCtr), medianCtr == null ? 'no impressions column' : `median ${ctrText(medianCtr)}`)}
+      ${metric('Median viewed', heldText(medianViewedPct), 'average percentage viewed')}
+    </div>
+
+    ${quadrants
+      ? `<div class="grid c2" style="margin-bottom:16px">${quadrants.map((q) => `
+          <section class="card">
+            <div class="card-head"><div>
+              <h2 class="card-title">${esc(q.label)} <span class="pill">${q.count}</span></h2>
+              <p class="card-sub">${esc(q.hint)}</p>
+            </div></div>
+            ${q.rows.length
+              ? q.rows.map((row) => `
+                <div style="margin-bottom:10px">
+                  <a class="tiny truncate" style="display:block;font-weight:600" href="#/video?id=${esc(row.id)}">${esc(row.title)}</a>
+                  <span class="tiny dim">${ctrText(row.ctr)} CTR · ${heldText(row.avgViewedPct)} viewed · ${esc(row.impressionsText)} impressions</span>
+                </div>`).join('')
+              : '<p class="dim tiny" style="margin:0">Nothing here.</p>'}
+          </section>`).join('')}</div>`
+      : `<section class="card" style="margin-bottom:16px"><p class="dim tiny" style="margin:0">${esc(blockedReason || 'Not enough columns to compare packaging with retention yet.')}</p></section>`}
+
+    ${top.length ? `
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h2 class="card-title">Highest-impression videos</h2><p class="card-sub">One row per video — the list to work through when you have an hour.</p></div></div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Video</th><th class="num">Impressions</th><th class="num">CTR</th><th class="num">Viewed</th><th class="num">Views</th></tr></thead>
+          <tbody>${top.map((row) => `<tr>
+            <td><a class="tiny truncate" style="display:block;max-width:320px" href="#/video?id=${esc(row.id)}">${esc(row.title)}</a></td>
+            <td class="num">${esc(row.impressionsText)}</td>
+            <td class="num">${ctrText(row.ctr)}</td>
+            <td class="num">${heldText(row.avgViewedPct)}</td>
+            <td class="num">${esc(row.viewsText)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+      </section>` : ''}
+
+    ${columns?.missing?.length ? `<p class="tiny dim">Columns this file did not contain: ${esc(columns.missing.join(', '))}.</p>` : ''}
+    <p class="tiny dim" style="margin-bottom:16px">${esc(note || '')}</p>
+
+    ${importer('Import a newer export')}
+  `;
+
+  wire();
+  document.getElementById('studioReplace').addEventListener('click', () =>
+    document.getElementById('studioImport').scrollIntoView({ behavior: 'smooth', block: 'start' }),
+  );
+  document.getElementById('studioClear').addEventListener('click', async () => {
+    try {
+      await api('/api/studio', { method: 'DELETE' });
+      toast('Import removed');
+      renderStudio();
+    } catch (err) { toast(err.message, 'bad'); }
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* settings                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -1492,13 +2351,20 @@ async function renderSettings() {
       </div>
     </div>
 
+    ${howto([
+      'Region and language change every autocomplete, search and video read — set them before you research.',
+      'The <b>AI engine</b> only powers AI Studio. Keyword scores, audits and packaging checks are deterministic and never call it.',
+      'Use <b>Clear response cache</b> when a title or description you just edited still shows the old value; the extension has a ↻ button for the same job.',
+      'Everything is local: data/ holds your history, roster and cache. Nothing leaves this machine except YouTube requests.',
+    ], { about: 'Where region, language and the AI engine live. Come back when results look like they came from another country, or when you want a different model answering in AI Studio.' })}
+
     <div class="grid c2" style="margin-bottom:16px">
       <section class="card">
         <div class="card-head"><div><h2 class="card-title">Region & language</h2><p class="card-sub">Changes which autocomplete and search results you get.</p></div></div>
         <form id="regionForm">
           <label class="label">Region</label>
           <select class="select" name="region" style="margin-bottom:12px">
-            ${['US', 'GB', 'CA', 'AU', 'IN', 'DE', 'FR', 'ES', 'BR', 'MX', 'JP', 'KR', 'NG', 'ZA', 'AE', 'TR'].map((r) => `<option ${settings.region === r ? 'selected' : ''}>${r}</option>`).join('')}
+            ${['US', 'GB', 'CA', 'AU', 'IN', 'DE', 'FR', 'ES', 'BR', 'MX', 'JP', 'KR', 'NG', 'SN', 'ZA', 'AE', 'TR'].map((r) => `<option ${settings.region === r ? 'selected' : ''}>${r}</option>`).join('')}
           </select>
           <label class="label">Language</label>
           <select class="select" name="language" style="margin-bottom:14px">
@@ -1711,10 +2577,184 @@ async function renderSettings() {
 /* router                                                              */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* growth radar                                                        */
+/* ------------------------------------------------------------------ */
+
+const RADAR_ABOUT =
+  'The gap between what YouTube offers in 2026 and what this channel is actually using. It scans your public numbers for misses — no Shorts, below Hype’s floor, no Studio CSV — and pairs each one with the platform feature that closes it, plus the official page that describes it.';
+
+const RADAR_STEPS = [
+  'Read the gaps first: they are measured from your own public uploads, most urgent first, with the number that triggered them.',
+  'Every tactic card links to the official YouTube page and says who can use it — availability changes, so trust the source over the card.',
+  'Press <b>Ask Qwen</b> to turn the biggest gaps into three actions for this week. It only sees the numbers shown here.',
+  'Paste any article or help-page link into <b>Read a page</b>; your model extracts the tactics it actually states.',
+  'Re-scan after publishing — a gap that disappears is the whole point.',
+];
+
+const severityPill = (severity) =>
+  `<span class="pill ${severity === 'high' ? 'bad' : severity === 'medium' ? 'warn' : ''}">${esc(severity)}</span>`;
+
+async function renderRadar() {
+  loading(2);
+
+  let data;
+  try {
+    data = await api('/api/radar');
+  } catch (err) {
+    view.innerHTML = `
+      <div class="page-head"><div>
+        <h1 class="page-title">Growth radar</h1>
+        <p class="page-sub">Current platform tactics, matched against your own channel.</p>
+      </div></div>
+      ${howto(RADAR_STEPS, { about: RADAR_ABOUT })}
+      ${emptyState('Connect a channel first', err.message, '<a class="btn" href="#/mychannel">Connect my channel</a>')}`;
+    return;
+  }
+
+  const modelLabel = state.settings?.llmConfigured ? 'Ask Qwen' : 'Local plan';
+
+  view.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Growth radar</h1>
+        <p class="page-sub">Platform features that still move views, checked against ${esc(data.channel.title || 'your channel')} — then your own model turns the gaps into a week.</p>
+      </div>
+      <div class="row">
+        <a class="btn ghost" href="#/playbook">Playbook</a>
+        <button class="btn ghost" id="radarRefresh">Re-scan</button>
+      </div>
+    </div>
+
+    ${howto(RADAR_STEPS, { about: RADAR_ABOUT })}
+
+    <div class="grid c4" style="margin-bottom:16px">
+      ${metric('Subscribers', esc(data.channel.subscribersText || '—'), data.stats.subscribers == null ? 'unknown' : 'public count')}
+      ${metric('Uploads / week', data.stats.uploadsPerWeek == null ? '—' : String(data.stats.uploadsPerWeek), 'recent uploads')}
+      ${metric('Shorts share', data.stats.shorts == null || !data.stats.recent ? '—' : `${Math.round((data.stats.shorts / data.stats.recent) * 100)}%`, `${data.stats.shorts ?? '—'} of ${data.stats.recent}`)}
+      ${metric('Median views', data.stats.medianViews == null ? '—' : fmt.count(data.stats.medianViews), 'recent uploads')}
+    </div>
+
+    <section class="card" style="margin-bottom:16px">
+      <div class="card-head">
+        <div><h2 class="card-title">What this channel is missing</h2><p class="card-sub">Measured, not guessed. Fix the top one before reading further.</p></div>
+        <span class="pill">${data.gaps.length} gaps</span>
+      </div>
+      ${data.gaps.length
+        ? `<div class="stack" style="gap:12px">${data.gaps.map((gap) => `
+            <div style="border-top:1px solid var(--line-soft);padding-top:12px">
+              <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
+                <div style="min-width:0">
+                  <div class="row" style="gap:8px;margin-bottom:4px">${severityPill(gap.severity)}<h3 style="margin:0;font-size:14px">${esc(gap.title)}</h3></div>
+                  <p class="tiny dim" style="margin:0 0 6px">${esc(gap.evidence)}</p>
+                </div>
+              </div>
+              <p class="tiny" style="margin:0;line-height:1.6">${esc(gap.action)}</p>
+              <div class="chips" style="margin-top:8px">${gap.tactics
+                .map((id) => data.tactics.find((tactic) => tactic.id === id))
+                .filter(Boolean)
+                .map((tactic) => `<span class="chip">${esc(tactic.title)}</span>`)
+                .join('')}</div>
+            </div>`).join('')}</div>`
+        : emptyState('No obvious gaps', 'Cadence, Shorts, packaging and private numbers all look in place. Keep publishing and re-scan in a month.')}
+    </section>
+
+    <section class="card" style="margin-bottom:16px">
+      <div class="card-head">
+        <div><h2 class="card-title">The tactics behind those gaps</h2><p class="card-sub">Official source and eligibility on every card. Checked ${esc(data.checked)}.</p></div>
+        <span class="pill info">${data.tactics.length}</span>
+      </div>
+      <div class="stack" style="gap:14px">
+        ${data.tactics.map((tactic) => `
+          <div style="border-top:1px solid var(--line-soft);padding-top:12px">
+            <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
+              <h3 style="margin:0;font-size:14px;line-height:1.4">${esc(tactic.title)}</h3>
+              <span class="pill">${esc(tactic.area)}</span>
+            </div>
+            <p class="tiny muted" style="margin:6px 0;line-height:1.55">${esc(tactic.what)}</p>
+            <p class="tiny" style="margin:0 0 6px;line-height:1.55"><b>Why:</b> ${esc(tactic.why)}</p>
+            <p class="tiny dim" style="margin:0;line-height:1.5">Who can use it: ${esc(tactic.eligibility)} · <a href="${esc(tactic.source.url)}" ${tactic.source.url.startsWith('#') ? '' : 'target="_blank" rel="noopener"'}>${esc(tactic.source.label)}</a></p>
+          </div>`).join('')}
+      </div>
+    </section>
+
+    <div class="grid c2">
+      <section class="card">
+        <div class="card-head">
+          <div><h2 class="card-title">This week's plan</h2><p class="card-sub">The gaps above, turned into three actions.</p></div>
+          <button class="btn small" id="radarPlan">${modelLabel}</button>
+        </div>
+        <div id="radarPlanOut" class="note" style="display:none;white-space:pre-wrap;line-height:1.6"></div>
+        <p class="tiny dim" id="radarPlanHint" style="margin:0;line-height:1.5">${state.settings?.llmConfigured ? 'Uses your configured model and only the numbers on this page.' : 'No model configured — this prints the measured actions instead. Set a model in Settings for a written plan.'}</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2 class="card-title">Read a page</h2><p class="card-sub">A blog post or help page you paste — fetched once, then mined for tactics.</p></div>
+        </div>
+        <form class="row" id="radarReadForm">
+          <input class="input" name="url" placeholder="https://…" style="flex:1;min-width:200px" required />
+          <button class="btn" type="submit">Read</button>
+        </form>
+        <div id="radarReadOut" style="margin-top:12px"></div>
+      </section>
+    </div>
+  `;
+
+  document.getElementById('radarRefresh').addEventListener('click', () => renderRadar());
+
+  document.getElementById('radarPlan').addEventListener('click', async () => {
+    const button = document.getElementById('radarPlan');
+    const out = document.getElementById('radarPlanOut');
+    const hint = document.getElementById('radarPlanHint');
+    out.style.display = 'block';
+    out.textContent = state.settings?.llmConfigured ? 'Thinking… a local model can take a minute.' : 'Building the local plan…';
+    button.disabled = true;
+    try {
+      const res = await api('/api/radar/plan', { method: 'POST' });
+      out.textContent = `${res.warning ? `${res.warning}\n\n` : ''}${res.reply}`;
+      if (hint) hint.textContent = res.engine === 'llm' ? `Written by ${res.model || 'your model'} from the gaps on this page.` : hint.textContent;
+    } catch (err) {
+      out.textContent = err.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.getElementById('radarReadForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const out = document.getElementById('radarReadOut');
+    const url = event.target.url.value.trim();
+    if (!url) return;
+    out.innerHTML = '<div class="skeleton" style="height:90px"></div>';
+    try {
+      const res = await api('/api/radar/read', { method: 'POST', body: { url } });
+      const head = `<p class="tiny dim" style="margin:0 0 8px;line-height:1.5">${esc(res.pageTitle || res.source)} · ${fmt.num(res.chars)} characters read</p>`;
+      const body = res.tactics.length
+        ? res.tactics.map((tactic) => `
+            <div style="border-top:1px solid var(--line-soft);padding:9px 0">
+              <div class="tiny" style="font-weight:600">${esc(tactic.tactic)}</div>
+              <div class="tiny muted" style="margin-top:3px;line-height:1.5">${esc(tactic.action)}</div>
+              ${tactic.why ? `<div class="tiny dim" style="margin-top:3px;line-height:1.5">${esc(tactic.why)}</div>` : ''}
+            </div>`).join('')
+        : `<p class="tiny" style="margin:0 0 8px;line-height:1.5">${esc(res.warning || 'No tactics found on that page.')}</p>
+           <p class="tiny dim" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin:0;line-height:1.5">${esc((res.text || '').slice(0, 1500))}</p>`;
+      out.innerHTML = head + body;
+    } catch (err) {
+      out.innerHTML = `<p class="tiny" style="margin:0;color:var(--bad);line-height:1.5">${esc(err.message)}</p>`;
+    }
+  });
+}
+
 const ROUTES = {
   dashboard: renderDashboard,
   discover: renderDiscover,
   mychannel: renderMyChannel,
+  playbook: renderPlaybook,
+  studio: renderStudio,
+  experiments: renderExperiments,
+  insights: renderInsights,
+  radar: renderRadar,
   keyword: renderKeyword,
   video: renderVideo,
   channel: renderChannel,

@@ -93,18 +93,80 @@
   let preview = null;
   let previewTimer = null;
 
-  function showThumbPreview(id, title, x, y) {
+  function thumbUrl(id, size = 'maxresdefault') {
+    return `https://i.ytimg.com/vi/${id}/${size}.jpg`;
+  }
+
+  function fetchImageDataUrl(url) {
+    return new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ type: 'videoq:image', url }, (reply) => {
+        const err = chrome.runtime.lastError;
+        if (err) return reject(new Error(err.message));
+        if (!reply?.ok) return reject(new Error(reply?.error || 'image fetch failed'));
+        resolve(reply.dataUrl);
+      });
+    });
+  }
+
+  async function copyImageToClipboard(url, button) {
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = 'copying…';
+    try {
+      const dataUrl = await fetchImageDataUrl(url);
+      const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!png || !window.ClipboardItem) throw new Error('clipboard image unsupported');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      button.textContent = `copied ✓ ${bitmap.width}×${bitmap.height}`;
+      setTimeout(() => { button.textContent = label; button.disabled = false; }, 1600);
+    } catch {
+      button.textContent = 'copy blocked — use Open';
+      button.disabled = false;
+      setTimeout(() => { button.textContent = label; }, 2200);
+    }
+  }
+
+  function showThumbPreview(id, title, x, y, { pin = false } = {}) {
     if (!settings.showThumbCompare || !id) return;
+    // A pinned preview is deliberate: hovering the feed must not replace it.
+    if (!pin && preview?.classList.contains('pinned')) return;
     hideThumbPreview();
-    preview = el('div', 'videoq-preview');
+    const full = thumbUrl(id);
+    preview = el('div', `videoq-preview${pin ? ' pinned' : ''}`);
+    preview.dataset.videoId = id;
     preview.innerHTML = `
-      <img src="https://i.ytimg.com/vi/${id}/maxresdefault.jpg" alt="" />
-      <div class="videoq-preview-title">${title || ''}</div>
-      <div class="videoq-preview-note">Rendered at 480px — check legibility at phone size</div>`;
+      <img src="${full}" alt="" />
+      ${pin ? '<button class="videoq-preview-x" data-action="close" aria-label="Close thumbnail preview" title="Close (Esc)">✕</button>' : ''}
+      <div class="videoq-preview-title"></div>
+      <div class="videoq-preview-note">Rendered at 480px — check legibility at phone size</div>
+      ${pin ? `<div class="videoq-preview-actions">
+        <button type="button" data-action="copy-image">Copy image</button>
+        <a href="${full}" target="_blank" rel="noopener">Open full size</a>
+      </div>` : ''}`;
+    preview.querySelector('.videoq-preview-title').textContent = title || '';
+
+    const img = preview.querySelector('img');
+    // Older uploads have no maxres thumbnail; YouTube serves 404 for those.
+    img.addEventListener('error', () => {
+      if (!img.src.endsWith('hqdefault.jpg')) img.src = thumbUrl(id, 'hqdefault');
+    });
+
     document.body.appendChild(preview);
     const rect = preview.getBoundingClientRect();
     preview.style.left = `${Math.max(12, Math.min(x - rect.width / 2, window.innerWidth - rect.width - 12))}px`;
     preview.style.top = `${Math.max(12, y - rect.height - 16)}px`;
+
+    if (pin) {
+      preview.querySelector('[data-action="close"]').addEventListener('click', hideThumbPreview);
+      preview.querySelector('[data-action="copy-image"]').addEventListener('click', (event) => {
+        copyImageToClipboard(img.currentSrc || img.src, event.currentTarget);
+      });
+    }
   }
 
   function hideThumbPreview() {
@@ -112,6 +174,10 @@
     preview?.remove();
     preview = null;
   }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hideThumbPreview();
+  }, true);
 
   /* ---------------- browse / feed hover stats ---------------- */
 
@@ -184,7 +250,9 @@
     if (target.closest('ytd-rich-item-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytd-video-renderer')) {
       removeHover();
     }
-    if (target.closest('#thumbnail') || target.closest('.videoq-badge')) hideThumbPreview();
+    if (target.closest('#thumbnail') || target.closest('.videoq-badge')) {
+      if (!preview?.classList.contains('pinned')) hideThumbPreview();
+    }
   }, { passive: true });
 
   /* ---------------- watch page ---------------- */
@@ -197,7 +265,7 @@
     );
   }
 
-  async function renderWatch() {
+  async function renderWatch({ fresh = false } = {}) {
     const id = new URLSearchParams(location.search).get('v');
     if (!id || !settings.showWatch) return;
     document.getElementById('videoq-panel')?.remove();
@@ -209,7 +277,7 @@
     panel.innerHTML = `<div class="videoq-head"><span class="videoq-logo">video<b>Q</b></span><span class="videoq-muted">loading…</span></div>`;
     host.appendChild(panel);
 
-    const reply = await request(`/api/video?id=${encodeURIComponent(id)}`);
+    const reply = await request(`/api/video?id=${encodeURIComponent(id)}${fresh ? '&fresh=1' : ''}`);
     if (!reply.ok) {
       panel.querySelector('.videoq-muted').textContent = reply.error;
       panel.classList.add('videoq-error');
@@ -225,6 +293,9 @@
       body: { title: video.title, description: video.description, tags: video.tags, keyword },
     });
     const seo = scoreReply.ok ? scoreReply.data.seo : Math.round(metrics.title.score * 0.4 + metrics.description.score * 0.35 + metrics.tags.score * 0.25);
+    // One computation for the whole panel: the metrics copy was scored with no
+    // keyword, so showing it beside a keyword-aware SEO pill gave two answers.
+    const parts = scoreReply.ok ? scoreReply.data : metrics;
 
     const tags = (video.tags || []).slice(0, 10);
     const vphCompare =
@@ -240,6 +311,7 @@
         <span class="videoq-head-right">
           <span class="videoq-muted">${metrics.outlier == null ? 'no baseline' : metrics.outlier > 99 ? 'extreme outlier' : `${metrics.outlier}× outlier`}</span>
           <span class="videoq-pill ${cls(seo)}">SEO ${seo}</span>
+          <button class="videoq-close" data-action="refresh" title="Re-read title, description and tags from YouTube">↻</button>
           <button class="videoq-close" title="Hide panel">×</button>
         </span>
       </div>
@@ -251,12 +323,12 @@
       </div>
 
       <div class="videoq-scores">
-        <div><span>Title</span><b class="${cls(metrics.title.score)}">${metrics.title.score}</b><i style="width:${metrics.title.score}%;background:${color(metrics.title.score)}"></i></div>
-        <div><span>Description</span><b class="${cls(metrics.description.score)}">${metrics.description.score}</b><i style="width:${metrics.description.score}%;background:${color(metrics.description.score)}"></i></div>
-        <div><span>Tags</span><b class="${cls(metrics.tags.score)}">${metrics.tags.score}</b><i style="width:${metrics.tags.score}%;background:${color(metrics.tags.score)}"></i></div>
+        <div><span>Title</span><b class="${cls(parts.title.score)}">${parts.title.score}</b><i style="width:${parts.title.score}%;background:${color(parts.title.score)}"></i></div>
+        <div><span>Description</span><b class="${cls(parts.description.score)}">${parts.description.score}</b><i style="width:${parts.description.score}%;background:${color(parts.description.score)}"></i></div>
+        <div><span>Tags</span><b class="${cls(parts.tags.score)}">${parts.tags.score}</b><i style="width:${parts.tags.score}%;background:${color(parts.tags.score)}"></i></div>
       </div>
 
-      ${metrics.title.issues[0] ? `<div class="videoq-fix"><b>${metrics.title.issues[0].split('—')[0]}</b></div>` : ''}
+      ${parts.title.issues?.[0] ? `<div class="videoq-fix"><b>${parts.title.issues[0].split('—')[0]}</b></div>` : ''}
 
       <div class="videoq-tags">
         ${tags.map((t) => `<button class="videoq-tag" data-copy="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}
@@ -271,7 +343,12 @@
       </div>
     `;
 
-    panel.querySelector('.videoq-close').addEventListener('click', () => panel.remove());
+    panel.querySelector('.videoq-close:not([data-action])').addEventListener('click', () => panel.remove());
+
+    panel.querySelector('[data-action="refresh"]').addEventListener('click', (event) => {
+      event.currentTarget.disabled = true;
+      renderWatch({ fresh: true });
+    });
 
     panel.querySelectorAll('[data-copy]').forEach((button) => {
       button.addEventListener('click', async () => {
@@ -290,8 +367,13 @@
     });
 
     panel.querySelector('[data-action="thumb"]').addEventListener('click', () => {
+      // Same button closes it again, so the preview is never stuck on screen.
+      if (preview?.dataset.videoId === video.id) {
+        hideThumbPreview();
+        return;
+      }
       const rect = panel.getBoundingClientRect();
-      showThumbPreview(video.id, video.title, rect.left + rect.width / 2, rect.top);
+      showThumbPreview(video.id, video.title, rect.left + rect.width / 2, rect.top, { pin: true });
     });
 
     panel.querySelector('[data-action="campaign"]').addEventListener('click', () => {

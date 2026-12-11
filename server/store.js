@@ -32,6 +32,15 @@ const DEFAULTS = {
   trackedChannels: [],
   trackedVideos: [],
   keywordHistory: [],
+  // The last YouTube Studio CSV the user imported. Private numbers live here and
+  // nowhere else: it is their file, kept locally, and replaceable at any time.
+  studio: null,
+  // A/B tests the user planned here. YouTube runs them; this is the record.
+  experiments: [],
+  // Views samples per video, keyed by video id: { [id]: { samples: [{at, views}] } }.
+  // The only way to know whether a fresh upload is speeding up or cooling down
+  // without Analytics is to remember what it looked like last time.
+  velocity: {},
 };
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -315,5 +324,105 @@ export class Store {
 
   keywordHistory() {
     return this.data.keywordHistory;
+  }
+
+  /* ---------------- studio export ---------------- */
+
+  get studioImport() {
+    return this.data.studio || null;
+  }
+
+  setStudioImport({ source, rows, columns }) {
+    this.data.studio = {
+      importedAt: new Date().toISOString(),
+      source: source || 'studio-export.csv',
+      columns: columns || null,
+      rows: Array.isArray(rows) ? rows : [],
+    };
+    this.save();
+    return this.data.studio;
+  }
+
+  clearStudioImport() {
+    const had = Boolean(this.data.studio);
+    this.data.studio = null;
+    this.save();
+    return had;
+  }
+
+  /* ---------------- a/b experiments ---------------- */
+
+  /** Newest first: the test you just planned should be the one you see. */
+  listExperiments() {
+    return this.data.experiments;
+  }
+
+  addExperiment(plan) {
+    const entry = {
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      ...plan,
+      status: 'planned',
+      launchedAt: null,
+      result: null,
+      winner: null,
+    };
+    this.data.experiments.unshift(entry);
+    // A planner, not a history archive: 200 is more than anyone re-reads.
+    if (this.data.experiments.length > 200) this.data.experiments.length = 200;
+    this.save();
+    return entry;
+  }
+
+  experiment(id) {
+    return this.data.experiments.find((entry) => entry.id === id) || null;
+  }
+
+  updateExperiment(id, patch) {
+    const entry = this.experiment(id);
+    if (!entry) return null;
+    if (patch.status) {
+      entry.status = patch.status;
+      // Launched once, stamped the first time and never moved afterwards — a test
+      // that was re-opened should still report when it actually started.
+      if (patch.status === 'running' && !entry.launchedAt) entry.launchedAt = new Date().toISOString();
+    }
+    if ('result' in patch) entry.result = patch.result;
+    if ('winner' in patch) entry.winner = patch.winner;
+    if (typeof patch.notes === 'string') entry.notes = patch.notes.slice(0, 500);
+    if (entry.result) entry.status = 'done';
+    entry.updatedAt = new Date().toISOString();
+    this.save();
+    return entry;
+  }
+
+  removeExperiment(id) {
+    const before = this.data.experiments.length;
+    this.data.experiments = this.data.experiments.filter((entry) => entry.id !== id);
+    this.save();
+    return before !== this.data.experiments.length;
+  }
+
+  /* ---------------- velocity samples ---------------- */
+
+  velocitySeries() {
+    return this.data.velocity;
+  }
+
+  /**
+   * Appends one views snapshot. Two samples inside a minute would be the same
+   * reading twice, so they are collapsed — otherwise a double render would fake
+   * a data point and every "views per hour" after it would be nonsense.
+   */
+  recordVelocity(videoId, views, at = Date.now()) {
+    if (!videoId || !Number.isInteger(views)) return null;
+    const entry = this.data.velocity[videoId] || { samples: [] };
+    const last = entry.samples[entry.samples.length - 1];
+    if (last && at - last.at < 60_000) return entry;
+    entry.samples.push({ at, views });
+    if (entry.samples.length > 240) entry.samples.splice(0, entry.samples.length - 240);
+    this.data.velocity[videoId] = entry;
+    this.save();
+    return entry;
   }
 }

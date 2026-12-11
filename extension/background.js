@@ -58,7 +58,33 @@ async function proxy(path, options = {}) {
   }
 }
 
+/**
+ * Fetch a thumbnail here rather than in the page: the content script is bound by
+ * the page's CORS rules, so it can neither read nor canvas-copy an i.ytimg.com
+ * image. The extension's host permission makes the bytes readable.
+ */
+async function imageData(url) {
+  if (!/^https:\/\/i\.ytimg\.com\//.test(String(url))) return { ok: false, error: 'unsupported image url' };
+  try {
+    const res = await fetch(url, { cache: 'force-cache' });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    const type = res.headers.get('content-type') || 'image/jpeg';
+    return { ok: true, dataUrl: `data:${type};base64,${btoa(binary)}`, bytes: bytes.length };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === 'videoq:image') {
+    imageData(message.url).then(sendResponse);
+    return true;
+  }
   if (message?.type === 'videoq:request') {
     proxy(message.path, message.options).then(sendResponse);
     return true;

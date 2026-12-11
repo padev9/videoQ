@@ -396,6 +396,220 @@ async function main() {
     return `${body.rising.length} rising, ${body.outliers.length} outliers, ${body.breakouts.length} breakouts`;
   });
 
+  await check('POST /api/studio/import parses a Studio export', async () => {
+    const csv = [
+      'Video,Video title,Video publish time,Impressions,Impressions click-through rate (%),Views,Watch time (hours),Average view duration,Average percentage viewed (%)',
+      'aaaaaaaaaaa,"Al-Baqarah, the longest surah",2026-11-01,12000,6.4,768,410,4:12,28.4',
+      'bbbbbbbbbbb,Maher recitation,2026-11-08,9000,5.1,459,220,3:50,31.2',
+      'ccccccccccc,Saad Al-Ghamdi,2026-11-15,7000,2.2,154,60,2:05,41.8',
+      'ddddddddddd,Al-Fatiha for beginners,2026-11-22,6000,1.9,114,22,1:40,44.1',
+      'Total,,,,,,,,,',
+    ].join('\n');
+    const body = await call('/api/studio/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csv, source: 'smoke.csv' }),
+    });
+    assert(body.imported === true, 'import flag missing');
+    assert(body.sample === 4, `expected 4 videos, got ${body.sample}`);
+    // A quoted title with a comma must survive the parse, and the totals row must not.
+    assert(body.top.some((row) => row.title === 'Al-Baqarah, the longest surah'), 'quoted title mangled');
+    // Weighted, not averaged: 1495 views / 34000 impressions.
+    assert(Math.abs(body.weightedCtr - 4.4) < 0.05, `weighted CTR should be ~4.4, got ${body.weightedCtr}`);
+    assert(Array.isArray(body.quadrants) && body.quadrants.length === 4, 'quadrants missing');
+    assert(body.quadrants.reduce((n, q) => n + q.count, 0) === 4, 'quadrants must cover every video');
+    assert(body.quadrants.some((q) => q.key === 'underpackaged' && q.count === 2), 'under-packaged split is wrong');
+    return `${body.sample} videos, CTR ${body.weightedCtr}%`;
+  });
+
+  await check('GET /api/studio reads the import back', async () => {
+    const body = await call('/api/studio');
+    assert(body.imported === true, 'import should persist in the store');
+    assert(body.sample === 4, 'row count lost');
+    assert(body.top[0].impressions === 12000, 'highest-impression row should sort first');
+    return `${body.impressionsText} impressions, ${body.sample} videos`;
+  });
+
+  await check('DELETE /api/studio clears it', async () => {
+    const body = await call('/api/studio', { method: 'DELETE' });
+    assert(body.cleared === true, 'clear flag missing');
+    const after = await call('/api/studio');
+    assert(after.imported === false, 'import should be gone');
+    return 'cleared';
+  });
+
+  let experimentId;
+
+  await check('POST /api/experiments plans a test', async () => {
+    const body = await call('/api/experiments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        video: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+        videoTitle: 'Al-Baqarah, part 1',
+        kind: 'title',
+        variants: [
+          { title: 'Al-Baqarah — the longest surah, recited slowly' },
+          { title: 'Al-Baqarah — the longest surah, recited slowly' },
+          { title: 'Al-Baqarah for sleep and memorisation' },
+        ],
+      }),
+    });
+    experimentId = body.experiment.id;
+    assert(experimentId, 'experiment id missing');
+    assert(body.experiment.videoId === 'aaaaaaaaaaa', 'video id not extracted from the URL');
+    assert(body.experiment.variants.length === 3, 'variants lost');
+    assert(body.experiment.status === 'planned', 'a new test starts planned');
+    // Two identical options can never resolve, so the plan must say so.
+    assert(body.review.warnings.some((w) => w.includes('identical')), 'identical options should warn');
+    return `${body.experiment.variants.length} options, ${body.review.warnings.length} warning(s)`;
+  });
+
+  await check('PATCH /api/experiments records launch and verdict', async () => {
+    const launched = await call(`/api/experiments/${experimentId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'running' }),
+    });
+    assert(launched.experiment.launchedAt, 'launch date not stamped');
+    const finished = await call(`/api/experiments/${experimentId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ winner: 'C', result: 'winner' }),
+    });
+    assert(finished.experiment.status === 'done', 'a result should close the test');
+    assert(finished.experiment.winner === 'C', 'winner not stored');
+    // The launch stamp must survive closing the test.
+    assert(finished.experiment.launchedAt, 'launch date lost on update');
+    let rejected = false;
+    try {
+      await call(`/api/experiments/${experimentId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ winner: 'Z' }),
+      });
+    } catch { rejected = true; }
+    assert(rejected, 'an option that does not exist should be refused');
+    return 'launched → winner C → done';
+  });
+
+  await check('DELETE /api/experiments removes it', async () => {
+    const body = await call(`/api/experiments/${experimentId}`, { method: 'DELETE' });
+    assert(body.removed === true, 'remove flag missing');
+    const after = await call('/api/experiments');
+    assert(!after.experiments.some((entry) => entry.id === experimentId), 'test still listed');
+    return 'removed';
+  });
+
+  await check('insights analysis (pure)', async () => {
+    const { mineComments, packagingLines, shortsLift, velocityReport, descriptionLines } = await import(
+      '../server/insights.js'
+    );
+
+    // Repeating a word in one comment is not a demand; two comments saying it is.
+    const mined = mineComments([
+      { id: '1', text: 'please upload surah baqarah with saad', likes: 5 },
+      { id: '2', text: 'please upload surah baqarah again', likes: 2 },
+      { id: '3', text: 'surah baqarah surah baqarah surah baqarah', likes: 0 },
+    ]);
+    const phrase = mined.repeated.find((entry) => entry.phrase === 'surah baqarah');
+    assert(phrase && phrase.count === 3, `expected 3 comments for "surah baqarah", got ${phrase?.count}`);
+    assert(mined.requests.length === 2, `request detection found ${mined.requests.length}`);
+
+    const lines = descriptionLines('0:00 Why nobody memorises\nhttps://example.com\n1:20 The three-minute method');
+    assert(lines.length === 2, `URLs should be dropped, got ${lines.length} lines`);
+    assert(lines[0].at === 0 && lines[1].at === 80, `chapter timestamps parsed as ${JSON.stringify(lines.map((l) => l.at))}`);
+    const packed = packagingLines([
+      { at: 0, text: 'Why nobody memorises the first page of Al-Baqarah in 30 days' },
+      { at: 30, text: 'The three-minute method that fixes it' },
+      { at: 90, text: 'ok' },
+    ]);
+    assert(packed.hook && packed.hook.text.includes('Why nobody'), 'the opening line should be the hook');
+
+    const day = 86_400_000;
+    const now = Date.parse('2026-12-10T00:00:00Z');
+    const lift = shortsLift({
+      shorts: [{ publishedAt: new Date(now - 2 * day).toISOString(), views: 500 }],
+      longs: [
+        { publishedAt: new Date(now - 1 * day).toISOString(), views: 100 },
+        { publishedAt: new Date(now - 1 * day).toISOString(), views: 120 },
+        { publishedAt: new Date(now - 1 * day).toISOString(), views: 110 },
+        { publishedAt: new Date(now - 20 * day).toISOString(), views: 10 },
+        { publishedAt: new Date(now - 22 * day).toISOString(), views: 20 },
+        { publishedAt: new Date(now - 24 * day).toISOString(), views: 15 },
+      ],
+    });
+    assert(lift.withShort.uploads === 3 && lift.without.uploads === 3, 'Shorts pairing is wrong');
+    assert(Math.abs(lift.lift - 7.33) < 0.02, `expected 7.33× (110 vs 15), got ${lift.lift}`);
+
+    const started = now - 10 * 3_600_000;
+    const report = velocityReport(
+      { v1: { samples: [{ at: started, views: 100 }, { at: started + 5 * 3_600_000, views: 400 }] } },
+      [{ id: 'v1', title: 'x', publishedAt: new Date(started).toISOString(), views: 400 }],
+      { now },
+    );
+    assert(report.items[0].recentVph === 60, `recent views/hour should be 60, got ${report.items[0].recentVph}`);
+    const single = velocityReport(
+      { v2: { samples: [{ at: started, views: 5 }] } },
+      [{ id: 'v2', publishedAt: new Date(started).toISOString(), views: 5 }],
+      { now },
+    );
+    assert(single.items[0].direction === null, 'one sample must never be reported as a trend');
+    return 'comments, description, pairing, velocity';
+  });
+
+  await check('GET /api/insights without a channel → 400', async () => {
+    const res = await fetch(`${BASE}/api/insights/comments`);
+    const body = await res.json();
+    assert(res.status === 400, `expected 400, got ${res.status}`);
+    assert(/Add one of your channels/.test(body.error || ''), `unhelpful error: ${body.error}`);
+    return 'helpful 400';
+  });
+
+  await check('growth radar gap scan (pure)', async () => {
+    const { scanGaps } = await import('../server/radar.js');
+    const gaps = scanGaps({
+      channel: { subscribers: 120, videosCount: 30 },
+      stats: { shorts: 0, uploadsPerWeek: 0.4, medianViews: 30 },
+      videos: Array.from({ length: 24 }, (_, i) => ({ id: `v${i}` })),
+      audit: { score: 40, topFixes: [{ fix: 'Add chapters' }] },
+      latest: { ageDays: 20 },
+      topVideo: { outlier: 4 },
+      hasStudio: false,
+    });
+    const ids = gaps.map((gap) => gap.id);
+    for (const id of ['no-shorts', 'cadence', 'no-studio', 'one-hit']) {
+      assert(ids.includes(id), `missing ${id} — got ${ids.join(', ')}`);
+    }
+    assert(gaps[0].severity === 'high', `most urgent gap should be first, got ${gaps[0].severity}`);
+    assert(gaps.every((gap) => gap.evidence && gap.action), 'every gap needs evidence and an action');
+    assert(gaps.length <= 6, `gap list should stay short, got ${gaps.length}`);
+    return ids.join(', ');
+  });
+
+  await check('growth radar page reader guard (pure)', async () => {
+    const { checkFetchUrl, extractReadable } = await import('../server/radar.js');
+    const rejects = ['http://127.0.0.1:11434', 'http://localhost:3000/x', 'http://192.168.1.4', 'file:///etc/passwd', 'not a url'];
+    for (const bad of rejects) {
+      let threw = false;
+      try { checkFetchUrl(bad); } catch { threw = true; }
+      assert(threw, `${bad} should not be fetched`);
+    }
+    assert(checkFetchUrl('https://support.google.com/youtube/answer/16391400').hostname === 'support.google.com', 'public https page should pass');
+    const text = extractReadable('<html><head><title>T</title><style>x{}</style></head><body><h1>Hi</h1><script>evil()</script><p>Use three thumbnails &amp; test.</p></body></html>');
+    assert(text.includes('Use three thumbnails & test.'), `readable text wrong: ${text}`);
+    assert(!text.includes('evil'), 'scripts must be stripped');
+    return 'guard + strip';
+  });
+
+  await check('GET /api/radar without a channel → 400', async () => {
+    const res = await fetch(`${BASE}/api/radar`);
+    const body = await res.json();
+    assert(res.status === 400, `expected 400, got ${res.status}`);
+    assert(/Connect your channel first/.test(body.error || ''), `unhelpful error: ${body.error}`);
+    return 'helpful 400';
+  });
+
   await check('404 handling', async () => {
     const res = await fetch(`${BASE}/api/nope`);
     assert(res.status === 404, `expected 404, got ${res.status}`);
